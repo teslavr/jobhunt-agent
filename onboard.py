@@ -26,8 +26,43 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 
 PROFILE = os.path.join(ROOT, "profile.yaml")
 CONFIG = os.path.join(ROOT, "config.yaml")
+COMPANIES = os.path.join(ROOT, "companies.yaml")
 PROFILE_EXAMPLE = os.path.join(ROOT, "profile.example.yaml")
 CONFIG_EXAMPLE = os.path.join(ROOT, "config.example.yaml")
+COMPANIES_EXAMPLE = os.path.join(ROOT, "companies.example.yaml")
+SOURCES = os.path.join(ROOT, "sources.yaml")
+
+
+def pick_sources(catalogue, profile, remote_wanted):
+    """Choose which feeds to enable from sources.yaml, based on where the person is
+    and whether they want remote. Returns (feed_entries, explanations)."""
+    rules = catalogue.get("selection") or {}
+    location = f"{profile.get('location', '')} {profile.get('work_authorization', '')}".lower()
+
+    wanted_tags = set(rules.get("always") or ["always"])
+    if remote_wanted:
+        wanted_tags |= set(rules.get("if_remote") or ["remote"])
+    wanted_tags |= set(rules.get("if_tech") or [])
+    for needle, tag in (rules.get("region_tags") or {}).items():
+        if str(needle).lower() in location:
+            wanted_tags.add(tag)
+
+    feeds, why = [], []
+    for src in catalogue.get("sources") or []:
+        if src.get("kind") == "per_company":
+            continue
+        tags = set(src.get("tags") or [])
+        hit = tags & wanted_tags
+        if not hit:
+            continue
+        entry = {"name": src.get("name", src["key"]), "ats": src["key"]}
+        if src["key"] == "workable":
+            entry.update({"max_queries": 8, "pages": 2})
+        if src["key"] == "smartrecruiters":
+            entry.update({"max_queries": 6, "per_query": 100, "detail_budget": 60})
+        feeds.append(entry)
+        why.append(f"{src.get('name', src['key'])} ({', '.join(sorted(hit))})")
+    return feeds, why
 
 
 # ------------------------------------------------------------------- prompting
@@ -146,7 +181,7 @@ def main():
     ap.add_argument("--force", action="store_true", help="overwrite existing files")
     args = ap.parse_args()
 
-    existing = [p for p in (PROFILE, CONFIG) if os.path.exists(p)]
+    existing = [p for p in (PROFILE, CONFIG, COMPANIES) if os.path.exists(p)]
     if existing and not args.force:
         names = ", ".join(os.path.basename(p) for p in existing)
         print(f"{names} already exist(s).")
@@ -324,14 +359,37 @@ def main():
         cfg["local_label"] = ask("Heading for that local section",
                                  default=f"📍 {local[0].title()}")
 
+    # ----------------------------------------------------------------- sources
+    section("8. Sources")
+    catalogue = load_example(SOURCES)
+    feeds, why = pick_sources(catalogue, profile, remote_wanted="remote" in profile["wants"]
+                              or profile.get("remote_only"))
+    print("  Based on where you are and what you want, I'll enable:")
+    for w in why:
+        print(f"    • {w}")
+    print("\n  The two global ATS searches (Workable, SmartRecruiters) span thousands of")
+    print("  employers and are driven by your track titles — they search, not dump.")
+    if not ask_yes("Use this selection?", default=True):
+        keys = ask_list("Source keys to enable (see sources.yaml)")
+        feeds = [f for f in feeds if f["ats"] in keys] or feeds
+
+    companies = load_example(COMPANIES_EXAMPLE)
+    companies["feeds"] = feeds
+    todo.append("companies.yaml → the `companies:` list is a generic starter. Replace "
+                "it with employers you actually care about; the global searches cover "
+                "the long tail, but a named list is how you catch the ones you want.")
+
     header_p = ("# Your profile — written by onboard.py, yours to edit.\n"
                 "# See profile.example.yaml for the annotated reference.\n\n")
     header_c = ("# Your hunting strategy — written by onboard.py, yours to edit.\n"
                 "# See config.example.yaml for the same file with all the comments\n"
                 "# explaining what each key does.\n\n")
+    header_co = ("# Where to look — written by onboard.py, yours to edit.\n"
+                 "# `feeds:` was picked from sources.yaml; `companies:` is a starter list.\n\n")
     section("Writing files")
     dump(profile, PROFILE, header_p)
     dump(cfg, CONFIG, header_c)
+    dump(companies, COMPANIES, header_co)
 
     if todo:
         print("\n\033[33m\033[1mFix these first — they're still example values:\033[0m")
@@ -340,8 +398,8 @@ def main():
 
     print("\n\033[1mDone.\033[0m Next:")
     steps = [
-        "Open companies.yaml — replace the starter list with companies you care about. "
-        "That list is the biggest lever on result quality.",
+        "Skim companies.yaml — the feeds are set; swap the starter company list "
+        "for employers you actually care about.",
         "python3 run.py --doctor      # verify the ATS slugs resolve",
         "python3 run.py               # -> digests/digest_<today>.md",
         "python3 web.py               # or click through it in a local UI",

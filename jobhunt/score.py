@@ -69,7 +69,8 @@ def location_verdict(job, cfg):
     lk = cfg.get("location") or {}
     loc = job["location"].lower()
     eligible = [str(w).lower() for w in (lk.get("eligible") or [])] + \
-               [str(w).lower() for w in (lk.get("local") or [])]
+               [str(w).lower() for w in (lk.get("local") or [])] + \
+               [str(w).lower() for w in (cfg.get("location_ok") or [])]
     if any(w in loc for w in eligible):
         return "ok"
     if any(str(w).lower() in loc for w in (lk.get("ineligible") or [])):
@@ -84,8 +85,12 @@ def location_verdict(job, cfg):
     if job["remote"]:
         desc = job["description"][:700].lower()
         return "restricted" if any(w in desc for w in _US_ONLY_PHRASES) else "ok"
-    # on-site with no known region — keep only if the text clearly signals in-scope/remote
-    blob = f"{loc} {job['description'][:300]}".lower()
+    # On-site with a stated location that matched nothing eligible: it's somewhere you
+    # can't work, even if the description happens to say "hybrid" somewhere. Only when
+    # there is NO location at all do we fall back to reading the text.
+    if loc.strip():
+        return "offscope"
+    blob = job["description"][:300].lower()
     if any(str(w).lower() in blob for w in (cfg.get("remote_signals") or [])) or \
        any(str(w).lower() in blob for w in (cfg.get("location_ok") or [])):
         return "ok"

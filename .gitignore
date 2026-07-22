@@ -19,3 +19,6 @@ env/
 .DS_Store
 .idea/
 .vscode/
+
+# Written by onboard.py from your answers (see sources.yaml for the catalogue).
+companies.yaml

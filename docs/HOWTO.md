@@ -57,7 +57,13 @@ python3 run.py --doctor
 
 This verifies the company list resolves. Fix or delete any company marked `✗` in
 `companies.yaml` — and while you're in there, replace the starter list with companies
-you actually want to work for. That list is the single biggest lever on result quality.
+you actually want to work for.
+
+The `feeds:` section of that file was chosen for you during onboarding (see
+`sources.yaml` for the full catalogue and what each source is good for). Two of them —
+Workable and SmartRecruiters — search every employer on those platforms using your
+track titles, so they cover the long tail without any list to maintain. The named
+company list is how you make sure specific employers you care about are never missed.
 
 Open `profile.yaml` and read it. If onboarding filled in your experience from a resume,
 check it got the facts right. If it left a placeholder, replace it with your real roles

@@ -1,0 +1,138 @@
+# ── Catalogue of every source the agent knows how to fetch ────────────────────
+# This is a reference list, not a config: `onboard.py` reads it, picks the ones
+# that fit your profile, and writes the result into `companies.yaml`. You can
+# always add or remove entries there by hand afterwards.
+#
+# kind:
+#   global_search  one endpoint spanning every employer on that ATS platform.
+#                  Driven by your `tracks:` titles — it searches, it doesn't dump.
+#   board          an aggregator pulled whole, then filtered like everything else.
+#   per_company    needs a slug per employer, listed under `companies:`.
+#
+# tags drive the automatic selection during onboarding.
+
+sources:
+  # --- global ATS search: thousands of employers, no list to maintain ----------
+  - key: workable
+    name: Workable
+    kind: global_search
+    tags: [always, global, ats]
+    note: >
+      ~16k live postings across every company using Workable. Full job description
+      comes back with the search results, so scoring is accurate. Tune with
+      `max_queries` (how many of your track titles to search) and `pages`.
+
+  - key: smartrecruiters
+    name: SmartRecruiters
+    kind: global_search
+    tags: [always, global, ats, enterprise]
+    note: >
+      ~55k live postings, skewed towards larger employers. The search results carry
+      no description, so postings whose title matches a track get one extra detail
+      fetch — capped by `detail_budget` to keep runs quick.
+
+  # --- remote-first aggregator boards ------------------------------------------
+  - key: remotive
+    name: Remotive
+    kind: board
+    tags: [remote, global, curated]
+    note: "Curated remote board. Moderate volume, decent signal-to-noise."
+
+  - key: weworkremotely
+    name: WeWorkRemotely
+    kind: board
+    tags: [remote, global, curated]
+    note: "RSS feed, ~100 newest postings. One of the oldest remote boards."
+
+  - key: himalayas
+    name: Himalayas
+    kind: board
+    tags: [remote, global, salary]
+    note: "Often carries an explicit salary range, which feeds scoring directly."
+
+  - key: remoteok
+    name: RemoteOK
+    kind: board
+    tags: [remote, global, salary]
+    note: "High volume, tech-heavy. Salaries in annual USD when present."
+
+  - key: jobicy
+    name: Jobicy
+    kind: board
+    tags: [remote, global]
+    note: "Remote board with geo restrictions stated per posting."
+
+  # --- regional -----------------------------------------------------------------
+  - key: arbeitnow
+    name: Arbeitnow
+    kind: board
+    tags: [europe, germany, regional]
+    note: "Europe-heavy, especially Germany. Includes on-site and hybrid roles."
+
+  - key: justjoin
+    name: JustJoin.it
+    kind: board
+    tags: [poland, cee, regional, salary]
+    note: "Poland/CEE IT. Salary disclosure is mandatory there, so ranges are reliable."
+
+  - key: nofluff
+    name: NoFluffJobs
+    kind: board
+    tags: [poland, cee, regional, salary]
+    note: "Poland/CEE IT, same salary transparency as JustJoin."
+
+  # --- startup / off-board ------------------------------------------------------
+  - key: hackernews
+    name: Hacker News — Who is hiring
+    kind: board
+    tags: [startup, tech, monthly]
+    note: >
+      The monthly "Ask HN: Who is hiring?" thread, one posting per top-level comment.
+      Early-stage startups that appear on no job board at all. Free-form text, so
+      titles and locations are parsed loosely — expect some noise. Note that some
+      corporate DNS filters block the Algolia API this uses.
+
+  # --- per-company boards (add slugs under `companies:` in companies.yaml) -------
+  - key: greenhouse
+    name: Greenhouse
+    kind: per_company
+    tags: [ats]
+    note: "boards.greenhouse.io/SLUG"
+  - key: lever
+    name: Lever
+    kind: per_company
+    tags: [ats]
+    note: "jobs.lever.co/SLUG"
+  - key: ashby
+    name: Ashby
+    kind: per_company
+    tags: [ats, salary]
+    note: "jobs.ashbyhq.com/SLUG — often exposes comp and a direct apply URL"
+  - key: recruitee
+    name: Recruitee
+    kind: per_company
+    tags: [ats, europe]
+    note: "SLUG.recruitee.com — common at European scale-ups"
+
+# How onboarding picks: everything tagged `always`, plus `remote` sources if you
+# want remote work, plus any `regional` source whose tags match your location.
+selection:
+  always: [always]
+  if_remote: [remote]
+  if_tech: [startup]
+  region_tags:              # substring found in your location -> tag to enable
+    poland: poland
+    polska: poland
+    germany: germany
+    deutschland: germany
+    berlin: germany
+    europe: europe
+    netherlands: europe
+    spain: europe
+    portugal: europe
+    france: europe
+    italy: europe
+    ireland: europe
+    sweden: europe
+    czech: europe
+    austria: europe

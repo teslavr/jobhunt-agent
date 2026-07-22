@@ -13,7 +13,7 @@ coding agent) opened in this directory, this file tells you how to help.
 3. **Never invent facts about the user.** Resumes and cover letters may only contain
    things present in `profile.yaml`. If a role wants something the profile doesn't
    support, leave it out and flag the gap.
-4. **`profile.yaml` and `config.yaml` are gitignored** — they hold the user's contact
+4. **`profile.yaml`, `config.yaml` and `companies.yaml` are gitignored** — they hold the user's contact
    details, salary, and resume. Don't commit them, don't paste their contents into
    anything public, and don't include them in example output.
 5. Honour `confidential:` in `profile.yaml`: those things are never named in generated
@@ -33,9 +33,9 @@ follow-ups. Do this:
    - **what would make a role wrong for them** — this matters as much as the wants
    - any industries, company types, or regions to exclude
    - anything confidential that must never appear in a document
-3. Write `profile.yaml` and `config.yaml`, using `profile.example.yaml` and
-   `config.example.yaml` as the schema. Read those two files first — they document
-   every key, and the comments explain the intent behind each one.
+3. Write `profile.yaml`, `config.yaml` and `companies.yaml`, using the matching
+   `*.example.yaml` files as the schema (and `sources.yaml` for the source catalogue). Read those first — they document every
+   key, and the comments explain the intent behind each one.
 4. The parts that need real thought, not defaults:
    - `tracks` — the title substrings that actually appear in real postings for the
      roles they want. Include the variants ("sales engineer", "solutions engineer",
@@ -71,7 +71,7 @@ marks. Plain sentences about real work read better than enthusiasm.
 | `run.py` | The pipeline: fetch → filter/score → fit → digest |
 | `apply.py` | Builds one application package (resume + cover + checklist) |
 | `web.py` | Local click-through UI over the same CLIs, no new deps |
-| `onboard.py` | The scripted interview that writes the two YAML files |
+| `onboard.py` | The scripted interview that writes profile/config/companies |
 | `linkedin_searches.py` | Generates Boolean feed-search links to open manually |
 | `jobhunt/sources.py` | Fetchers. Add new boards here — one function each |
 | `jobhunt/score.py` | Filtering and scoring, all config-driven |

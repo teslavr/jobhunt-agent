@@ -10,8 +10,8 @@ checklist** package.
 publishes on purpose. Nothing is ever submitted on your behalf — you read the
 drafts, edit them, and apply yourself.
 
-It is configured entirely through two YAML files. There is nothing about any
-particular person in the code.
+It is configured entirely through YAML. There is nothing about any particular
+person in the code.
 
 ---
 
@@ -27,8 +27,10 @@ python3 run.py               # -> digests/digest_<today>.md
 ```
 
 `onboard.py` asks who you are, points at your resume, asks what you're hunting for
-and what would make a role wrong for you, then writes `profile.yaml` (you) and
-`config.yaml` (your strategy). Both are plain YAML you can edit forever after.
+and what would make a role wrong for you, then writes three files: `profile.yaml`
+(you), `config.yaml` (your strategy) and `companies.yaml` (where to look — the source
+selection is derived from your location and whether you want remote). All three are
+plain YAML you can edit forever after.
 
 If you export an API key first, onboarding reads your resume and designs the search
 strategy for you:
@@ -43,7 +45,7 @@ resume tailoring falls back to a mechanical reorder instead of a real rewrite.
 
 **Using Claude Code (or another coding agent)?** Just open the repo and say
 *"set me up"* — see [CLAUDE.md](CLAUDE.md). It'll read your resume, interview you,
-and write both files conversationally.
+and write your config files conversationally.
 
 ---
 
@@ -94,14 +96,15 @@ profile.yaml ───┘        ▼
                                      → digests/jobs_<date>.json  (input for apply.py)
 ```
 
-### Two files, no code changes
+### Three files, no code changes
 
 | | |
 |---|---|
 | **`profile.yaml`** | Who you are: contact details, work authorization, salary floor, experience, skills, languages, differentiators, and the tags for what you want / want to avoid. |
+| **`companies.yaml`** | Where to look: which feeds are enabled, plus a list of specific employers you care about. |
 | **`config.yaml`** | How to hunt: `tracks` (the kinds of role you're after and the title phrases that identify them), `signals` (keyword bonuses and penalties), `fit` (blockers, soft gaps, strengths), `criteria` (what your want/avoid tags actually mean), location scope, salary bars, and the cover-letter templates. |
 
-Both ship as annotated `*.example.yaml` files. Read those — they document every key.
+Each ships as an annotated `*.example.yaml`. Read those — they document every key.
 
 ### Tracks
 
@@ -135,22 +138,42 @@ the poster directly. No automation, no risk to your account.
 
 ---
 
-## Adding sources
+## Sources
 
-`companies.yaml` is the target list. Find a company's slug in its careers URL:
+Three kinds, all public APIs. `sources.yaml` is the full catalogue; onboarding picks
+the ones that fit your profile and writes them into `companies.yaml`.
+
+**Global ATS search** — one endpoint covering every employer on the platform, so
+there is no company list to maintain. These are *searched* using your track titles,
+not dumped:
+
+| Source | Scale |
+|---|---|
+| `workable` | ~16k live postings |
+| `smartrecruiters` | ~55k live postings |
+
+**Aggregator boards** — pulled whole, then filtered like everything else:
+`remotive`, `weworkremotely`, `himalayas`, `remoteok`, `jobicy` (remote, global) ·
+`arbeitnow` (Europe, Germany-heavy) · `justjoin`, `nofluff` (Poland/CEE,
+salary-transparent) · `hackernews` (the monthly *Who is hiring* thread — early-stage
+startups that are on no board at all).
+
+**Per-company boards** — need a slug, listed under `companies:`. Find it in the
+careers URL:
 
 | URL | `ats:` |
 |---|---|
 | `boards.greenhouse.io/SLUG` | `greenhouse` |
 | `jobs.lever.co/SLUG` | `lever` |
 | `jobs.ashbyhq.com/SLUG` | `ashby` |
+| `SLUG.recruitee.com` | `recruitee` |
 
 ```bash
 python3 run.py --doctor    # check which slugs still resolve
 ```
 
-Dead slugs are skipped with a warning, never a crash. Aggregator feeds
-(`remoteok`, `justjoin`, `nofluff`) are pulled whole and filtered like everything else.
+Dead slugs are skipped with a warning, never a crash — and one failing source never
+kills a run.
 
 ---
 

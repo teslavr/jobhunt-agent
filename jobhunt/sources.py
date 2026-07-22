@@ -11,6 +11,7 @@ import re
 import time
 import urllib.request
 import urllib.error
+import urllib.parse
 from html import unescape
 
 # Identify honestly. Point the URL at your fork if you publish one.
@@ -281,21 +282,310 @@ def fetch_remoteok(entry):
     return jobs, None
 
 
-FETCHERS = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby,
-            "justjoin": fetch_justjoin, "nofluff": fetch_nofluff, "remoteok": fetch_remoteok}
+def _track_queries(tracks_cfg, limit=8):
+    """The title phrases to search global job APIs with, longest first (more specific
+    queries return better-targeted results). Deduplicated across tracks."""
+    seen, out = set(), []
+    for spec in (tracks_cfg or {}).values():
+        titles = spec.get("titles", []) if isinstance(spec, dict) else spec
+        for t in titles or []:
+            t = str(t).strip().lower()
+            if t and t not in seen:
+                seen.add(t)
+                out.append(t)
+    out.sort(key=lambda s: -len(s))
+    return out[:limit]
+
+
+# ------------------------------------------------- global, query-driven ATS search
+# Workable and SmartRecruiters both expose a public search endpoint spanning EVERY
+# company on the platform. One fetcher therefore covers thousands of employers with
+# no company list to maintain — but the results are only as good as the queries, so
+# these are driven by your `tracks:` titles rather than pulled wholesale.
+
+def fetch_workable(entry, tracks_cfg=None):
+    """jobs.workable.com global search. Full JD text is included in the list response."""
+    queries = _track_queries(tracks_cfg, int(entry.get("max_queries", 8)))
+    if not queries:
+        return [], "Workable: no track titles to search with"
+    pages = int(entry.get("pages", 2))          # 20 postings per page
+    jobs, err = [], None
+    for q in queries:
+        token = None
+        for _ in range(pages):
+            url = ("https://jobs.workable.com/api/v1/jobs?query="
+                   + urllib.parse.quote(q) + (f"&pageToken={token}" if token else ""))
+            try:
+                data = _get(url)
+            except Exception as e:  # noqa: BLE001
+                err = f"Workable ({q}): {e}"
+                break
+            for j in data.get("jobs", []):
+                co = j.get("company") or {}
+                loc = j.get("location") or {}
+                loc_str = ", ".join(str(x) for x in (loc.get("city"), loc.get("subregion"),
+                                                     loc.get("countryName")) if x)
+                workplace = (j.get("workplace") or "").lower()
+                if workplace == "remote" or "TELECOMMUTE" in (j.get("locations") or []):
+                    loc_str = f"Remote, {loc_str}" if loc_str else "Remote"
+                desc = strip_html(" ".join(str(x) for x in (
+                    j.get("description"), j.get("requirementsSection"),
+                    j.get("benefitsSection")) if x))
+                job = _normalize({"name": co.get("title", "?")}, "workable",
+                                 j.get("title", ""), loc_str, j.get("url", ""), desc,
+                                 str(j.get("published") or j.get("created") or ""))
+                if workplace == "remote":
+                    job["remote"] = True
+                jobs.append(job)
+            token = data.get("nextPageToken")
+            if not token:
+                break
+    return jobs, err
+
+
+def fetch_smartrecruiters(entry, tracks_cfg=None):
+    """jobs.smartrecruiters.com global search. The list response carries no JD text,
+    so postings whose title matches a track get one extra detail fetch (capped)."""
+    queries = _track_queries(tracks_cfg, int(entry.get("max_queries", 8)))
+    if not queries:
+        return [], "SmartRecruiters: no track titles to search with"
+    per_query = int(entry.get("per_query", 100))
+    detail_budget = int(entry.get("detail_budget", 60))
+    jobs, err = [], None
+    for q in queries:
+        url = ("https://jobs.smartrecruiters.com/sr-jobs/search?keyword="
+               + urllib.parse.quote(q) + f"&limit={per_query}&offset=0")
+        try:
+            data = _get(url)
+        except Exception as e:  # noqa: BLE001
+            err = f"SmartRecruiters ({q}): {e}"
+            continue
+        for p in data.get("content", []):
+            co = p.get("company") or {}
+            loc = p.get("location") or {}
+            bits = [loc.get("city"), loc.get("region"), (loc.get("country") or "").upper()]
+            loc_str = ", ".join(str(b) for b in bits if b)
+            if loc.get("remote"):
+                loc_str = f"Remote, {loc_str}" if loc_str else "Remote"
+            title = p.get("name", "")
+            desc = ""
+            if detail_budget > 0 and _track_titled(title, tracks_cfg):
+                detail_url = (p.get("actions") or {}).get("details")
+                if detail_url:
+                    detail_budget -= 1
+                    try:
+                        sections = ((_get(detail_url).get("jobAd") or {})
+                                    .get("sections") or {})
+                        desc = strip_html(" ".join(
+                            str((s or {}).get("text", "")) for s in sections.values()
+                            if isinstance(s, dict)))
+                    except Exception:  # noqa: BLE001 — best effort, never fatal
+                        pass
+            job = _normalize({"name": co.get("name", "?")}, "smartrecruiters", title,
+                             loc_str, p.get("applyUrl", ""), desc or title,
+                             str(p.get("releasedDate", "")),
+                             apply_url=p.get("applyUrl", ""))
+            if loc.get("remote"):
+                job["remote"] = True
+            jobs.append(job)
+    return jobs, err
+
+
+# ------------------------------------------------------------ aggregator job boards
+def fetch_remotive(entry=None):
+    """remotive.com — curated remote board, global."""
+    try:
+        data = _get("https://remotive.com/api/remote-jobs")
+    except Exception as e:  # noqa: BLE001
+        return [], f"Remotive: {e}"
+    jobs = []
+    for j in data.get("jobs", []):
+        job = _normalize({"name": j.get("company_name", "?")}, "remotive",
+                         j.get("title", ""),
+                         j.get("candidate_required_location", "") or "Remote",
+                         j.get("url", ""), strip_html(j.get("description", "")),
+                         str(j.get("publication_date", "")),
+                         salary_summary=j.get("salary") or None)
+        job["remote"] = True
+        jobs.append(job)
+    return jobs, None
+
+
+def fetch_arbeitnow(entry=None):
+    """arbeitnow.com — Europe-heavy board (lots of Germany), free API."""
+    try:
+        data = _get("https://www.arbeitnow.com/api/job-board-api")
+    except Exception as e:  # noqa: BLE001
+        return [], f"Arbeitnow: {e}"
+    jobs = []
+    for j in data.get("data", []):
+        job = _normalize({"name": j.get("company_name", "?")}, "arbeitnow",
+                         j.get("title", ""), j.get("location", ""), j.get("url", ""),
+                         strip_html(j.get("description", "")) + " " +
+                         " ".join(j.get("tags") or []),
+                         str(j.get("created_at", "")))
+        if j.get("remote"):
+            job["remote"] = True
+        jobs.append(job)
+    return jobs, None
+
+
+def fetch_jobicy(entry=None):
+    """jobicy.com — remote board, global."""
+    try:
+        data = _get("https://jobicy.com/api/v2/remote-jobs?count=100")
+    except Exception as e:  # noqa: BLE001
+        return [], f"Jobicy: {e}"
+    jobs = []
+    for j in data.get("jobs", []):
+        desc = strip_html(j.get("jobDescription", "") or j.get("jobExcerpt", ""))
+        job = _normalize({"name": j.get("companyName", "?")}, "jobicy",
+                         j.get("jobTitle", ""), j.get("jobGeo", "") or "Remote",
+                         j.get("url", ""), desc, str(j.get("pubDate", "")))
+        job["remote"] = True
+        jobs.append(job)
+    return jobs, None
+
+
+def fetch_himalayas(entry=None):
+    """himalayas.app — remote board; often carries an explicit salary range."""
+    try:
+        data = _get("https://himalayas.app/jobs/api?limit=100")
+    except Exception as e:  # noqa: BLE001
+        return [], f"Himalayas: {e}"
+    jobs = []
+    for j in data.get("jobs", []):
+        hi = j.get("maxSalary") or j.get("minSalary")
+        period = (j.get("salaryPeriod") or "year").lower()
+        ann = _annual(hi, j.get("currency") or "usd", period) if hi else None
+        summ = (f"{j.get('minSalary')}–{j.get('maxSalary')} "
+                f"{j.get('currency', '')}/{period}") if hi else None
+        loc = ", ".join(j.get("locationRestrictions") or []) or "Remote"
+        desc = strip_html(j.get("description", "") or j.get("excerpt", ""))
+        job = _normalize({"name": j.get("companyName", "?")}, "himalayas",
+                         j.get("title", ""), loc, j.get("applicationLink", ""), desc,
+                         str(j.get("pubDate", "")), salary_summary=summ,
+                         salary_annual=ann)
+        job["remote"] = True
+        jobs.append(job)
+    return jobs, None
+
+
+_ITEM_RE = re.compile(r"<item>(.*?)</item>", re.S)
+_FIELD_RE = {k: re.compile(rf"<{k}>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</{k}>", re.S)
+             for k in ("title", "link", "description", "pubDate", "region", "type")}
+
+
+def fetch_weworkremotely(entry=None):
+    """weworkremotely.com — RSS. Titles are 'Company: Role', so they get split."""
+    try:
+        req = urllib.request.Request("https://weworkremotely.com/remote-jobs.rss",
+                                     headers=_UA)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            xml = r.read().decode("utf-8", errors="replace")
+    except Exception as e:  # noqa: BLE001
+        return [], f"WeWorkRemotely: {e}"
+    jobs = []
+    for chunk in _ITEM_RE.findall(xml):
+        def field(name):
+            m = _FIELD_RE[name].search(chunk)
+            return unescape(m.group(1).strip()) if m else ""
+        raw_title = field("title")
+        company, _, title = raw_title.partition(":")
+        if not title:
+            company, title = "?", raw_title
+        jobs.append(_normalize({"name": company.strip()}, "weworkremotely",
+                               title.strip(), field("region") or "Remote",
+                               field("link"), strip_html(field("description")),
+                               field("pubDate")) | {"remote": True})
+    return jobs, None
+
+
+def fetch_hackernews(entry=None):
+    """The monthly 'Ask HN: Who is hiring?' thread via the Algolia API. Each top-level
+    comment is one posting — early-stage startups that are on no job board at all.
+    Free-form text, so the title line is parsed loosely and the whole comment kept."""
+    try:
+        story = _get("https://hn.algolia.com/api/v1/search?query=%22Ask%20HN%3A%20Who"
+                     "%20is%20hiring%3F%22&tags=story&hitsPerPage=1")
+        hits = story.get("hits") or []
+        if not hits:
+            return [], "Hacker News: no 'Who is hiring' thread found"
+        thread = _get(f"https://hn.algolia.com/api/v1/items/{hits[0]['objectID']}")
+    except Exception as e:  # noqa: BLE001
+        return [], f"Hacker News: {e}"
+    jobs = []
+    for c in thread.get("children") or []:
+        text = strip_html(c.get("text") or "")
+        if not text.strip():
+            continue
+        head = text.split("\n")[0][:200]
+        # Convention is "Company | Role | Location | Remote | ..." — pipes, mostly.
+        parts = [p.strip() for p in head.split("|")]
+        company = parts[0] if parts else "?"
+        title = parts[1] if len(parts) > 1 else head
+        location = " ".join(parts[2:4]) if len(parts) > 2 else ""
+        job = _normalize({"name": company}, "hackernews", title, location,
+                         f"https://news.ycombinator.com/item?id={c.get('id')}",
+                         text, str(c.get("created_at", "")))
+        if "remote" in head.lower():
+            job["remote"] = True
+        jobs.append(job)
+    return jobs, None
+
+
+def fetch_recruitee(company):
+    """{slug}.recruitee.com — per-company board, common at EU scale-ups."""
+    slug = company["slug"]
+    try:
+        data = _get(f"https://{slug}.recruitee.com/api/offers/")
+    except Exception as e:  # noqa: BLE001
+        return [], f"{company['name']} (recruitee/{slug}): {e}"
+    jobs = []
+    for o in data.get("offers", []):
+        loc = ", ".join(str(x) for x in (o.get("city"), o.get("country")) if x)
+        desc = strip_html((o.get("description") or "") + " " + (o.get("requirements") or ""))
+        job = _normalize(company, "recruitee", o.get("title", ""), loc,
+                         o.get("careers_url") or o.get("careers_apply_url", ""), desc,
+                         str(o.get("published_at", "")))
+        if str(o.get("remote", "")).lower() in ("true", "1", "yes"):
+            job["remote"] = True
+        jobs.append(job)
+    return jobs, None
+
+
+FETCHERS = {
+    # per-company boards (need a slug in companies.yaml)
+    "greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby,
+    "recruitee": fetch_recruitee,
+    # global, query-driven — one entry covers thousands of employers
+    "workable": fetch_workable, "smartrecruiters": fetch_smartrecruiters,
+    # aggregator boards, pulled whole
+    "remoteok": fetch_remoteok, "remotive": fetch_remotive, "arbeitnow": fetch_arbeitnow,
+    "jobicy": fetch_jobicy, "himalayas": fetch_himalayas,
+    "weworkremotely": fetch_weworkremotely, "hackernews": fetch_hackernews,
+    # regional boards
+    "justjoin": fetch_justjoin, "nofluff": fetch_nofluff,
+}
+
+# Fetchers that take the track titles: either to target a search (workable,
+# smartrecruiters) or to decide which postings deserve a detail fetch.
+_NEEDS_TRACKS = {"justjoin", "nofluff", "workable", "smartrecruiters"}
 
 
 def fetch_all(companies, tracks_cfg=None):
-    """Returns (jobs, errors). companies: list of dicts with an `ats` field.
-    tracks_cfg (cfg['tracks'] from config.yaml) is only used by fetch_justjoin/fetch_nofluff
-    to decide which postings are worth an extra detail-page fetch for full JD text."""
+    """Returns (jobs, errors). companies: list of dicts with an `ats` field."""
     jobs, errors = [], []
     for c in companies:
         fn = FETCHERS.get(c.get("ats"))
         if not fn:
             errors.append(f"{c.get('name')}: no fetcher for ats={c.get('ats')}")
             continue
-        js, err = fn(c, tracks_cfg) if c.get("ats") in ("justjoin", "nofluff") else fn(c)
+        try:
+            js, err = fn(c, tracks_cfg) if c.get("ats") in _NEEDS_TRACKS else fn(c)
+        except Exception as e:  # noqa: BLE001 — one bad source never kills the run
+            errors.append(f"{c.get('name')} ({c.get('ats')}): {e}")
+            continue
         if err:
             errors.append(err)
         jobs.extend(js)
