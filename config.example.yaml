@@ -1,0 +1,277 @@
+# ── How to hunt ───────────────────────────────────────────────────────────────
+# This file is the *strategy*: which roles to look for, how to score them, what
+# counts as a blocker. `profile.yaml` is the *person*: your facts and preferences.
+#
+# `python3 onboard.py` writes a version of this file tailored to your answers.
+# Everything here is editable by hand afterwards — no code changes needed.
+
+# --- Optional LLM (resume/cover tailoring + the "is this really my kind of role"
+# screen). Provider auto-detects from whichever key you export; never stored here:
+#   export GEMINI_API_KEY=...      -> Gemini (no extra install, plain REST)
+#   export ANTHROPIC_API_KEY=...   -> Claude (needs `pip install anthropic`)
+# No key -> tailoring falls back to a mechanical reorder, screen is skipped.
+llm:
+  # provider: gemini             # force one; omit to auto-detect from the env key
+  gemini_model: gemini-2.5-flash
+  model: claude-opus-4-8         # Claude model, if using ANTHROPIC_API_KEY
+  max_tokens: 3000
+  role_filter: true              # run the LLM role screen (see `screen:` below)
+
+top_n: 12                 # jobs in the digest
+max_per_company: 3        # cap per company, so the top list shows breadth
+min_local: 3              # reserve this many local/regional roles in the shortlist
+min_score: 20             # drop anything scoring below this
+
+# --- Tracks ------------------------------------------------------------------
+# A "track" is one kind of role you're hunting. Most people have 1-3. Each posting
+# is matched to a track by title substring; unmatched titles are dropped.
+tracks:
+  solutions:
+    label: "🎯 Solutions / Presales"
+    bonus: 0                # nudge this track up (+) or down (-) in the ranking
+    titles:
+      - solutions consultant
+      - solution consultant
+      - presales
+      - pre-sales
+      - sales engineer
+      - solutions engineer
+      - value engineer
+      - solutions architect
+      - forward deployed
+      - customer engineer
+  product:
+    label: "📦 Product"
+    bonus: 0
+    titles:
+      - ai product manager
+      - product manager, ai
+      - genai product
+
+# Titles that disqualify a posting outright
+title_exclude:
+  - intern
+  - internship
+  - working student
+  - delivery manager
+  - implementation manager
+  - support engineer
+  - technical support
+  - account executive
+  - sales development
+  - " sdr"
+  - " bdr"
+  - recruiter
+
+# --- Money (annual, in the currency set in profile.yaml) ----------------------
+salary:
+  floor: 70000            # if a salary IS stated and falls below this -> discard
+  target: 85000           # the "good" bar -> earns the salary_ok score
+  # Rates from other currencies are normalized to yours by `rates` below.
+  rates:                  # 1 unit of X = this many units of your currency
+    EUR: 1.0
+    USD: 0.92
+    GBP: 1.17
+    PLN: 0.23
+
+# --- Location ----------------------------------------------------------------
+remote_signals: [remote, anywhere, distributed, work from home, wfh, hybrid]
+location_ok: [emea, europe, worldwide, global]      # in-scope even without "remote"
+local_label: "🌍 Local boards"                       # heading for the local section
+local_sources: []                # source keys (e.g. [justjoin, nofluff]) treated as local
+
+location:
+  # Places you can legally work from. An eligible region always wins over a
+  # co-listed ineligible one ("United States, Ireland, Spain" -> eligible).
+  eligible:
+    - emea
+    - europe
+    - european union
+    - eu remote
+    - remote europe
+    - worldwide
+    - anywhere
+    - global
+  # Remote roles pinned to a region you can't work from.
+  ineligible:
+    - united states
+    - "u.s."
+    - us-based
+    - us only
+    - remote - us
+    - americas
+    - canada
+    - latam
+    - apac
+    - india
+    - australia
+    - singapore
+    - usa
+    - san francisco
+    - new york
+    - seattle
+    - boston
+    - austin
+    - toronto
+  # Cities/regions that count as "local" (reserved slots in the shortlist).
+  local: []
+
+# --- Scoring -----------------------------------------------------------------
+weights:
+  title_match: 30
+  remote_us_hq: 20          # remote role at a US-headquartered company
+  salary_ok: 15             # salary stated and >= target
+
+# Keyword signals. Add, remove, reweight freely — the engine just walks this list.
+# A negative weight is a penalty. `scope: title` matches the title only.
+signals:
+  - key: genai
+    weight: 15
+    label: "GenAI / agents / LLM in the role"
+    keywords: [generative ai, genai, gen ai, llm, large language model, ai agent,
+               agentic, foundation model, rag, retrieval-augmented, prompt]
+  - key: handoff
+    weight: 10
+    label: "discovery / POC / hand-off shape"
+    keywords: [hand off, handoff, hand-off, proof of concept, "poc", discovery,
+               no delivery, not responsible for delivery, solution design]
+  - key: eng_required
+    weight: -20
+    label: "hard engineering / production-coding requirement"
+    keywords: [computer science degree, cs degree, degree in computer science,
+               must be able to code, production code, production-grade code,
+               software engineering experience required, years of software engineering,
+               strong coding, proficient in programming]
+
+# --- "Do I pass?" — candidate → role fit -------------------------------------
+# Language blockers are derived automatically from `languages:` in profile.yaml.
+# On-site blockers are derived from `open_to_relocation` + the location lists above.
+fit:
+  blockers:               # hard gates: the role is dropped before the shortlist
+    - label: "security clearance / citizenship required"
+      keywords: [security clearance, clearance required, polygraph,
+                 "must be a u.s. citizen", "us citizen", "u.s. citizen"]
+      skip_if_authorized_in: united states
+    - label: "US work authorization required"
+      keywords: [authorized to work in the united states, us work authorization,
+                 must be authorized to work in the us,
+                 eligible to work in the united states]
+      skip_if_authorized_in: united states
+
+  soft_gaps:              # flagged, not blocking — things to address in the cover
+    - label: "asks for a CS / engineering degree"
+      keywords: [computer science degree, degree in computer science, cs degree,
+                 engineering degree, bs in computer science]
+    - label: "wants production coding"
+      keywords: [production code, production-grade code, must be able to code,
+                 strong coding, proficient in programming,
+                 software engineering experience required]
+
+  strengths:              # what lines up — shown in the digest and the cover letter
+    - label: "title is squarely your lane"
+      scope: title
+      keywords: [solutions consultant, presales, pre-sales, sales engineer,
+                 solutions engineer, forward deployed, value engineer,
+                 solutions architect]
+    - label: "0-to-1 / founder-shaped work"
+      keywords: [0 to 1, zero to one, greenfield, build from scratch, founding]
+    - label: "GenAI / agents — your current focus"
+      keywords: [generative ai, genai, llm, large language model, ai agent, agentic, rag]
+    - label: "discovery → prototype shape you're strong at"
+      keywords: [discovery, proof of concept, "poc", prototype, solution design]
+
+# --- "Does it suit me?" — role → candidate fit -------------------------------
+# The engine reads the tags listed under `wants:` / `anti:` in profile.yaml and
+# looks up their definition here. Unknown tags are ignored; add your own freely.
+criteria:
+  wants:
+    remote:
+      label: "remote"
+      special: remote               # engine check, no keywords needed
+    zero_to_one:
+      label: "0-to-1 / shape-it challenge"
+      keywords: [0 to 1, zero to one, greenfield, build from scratch, founding,
+                 first hire, shape the, define the]
+    genai:
+      label: "GenAI product surface"
+      keywords: [generative ai, genai, llm, ai agent, agentic]
+    c_level_contact:
+      label: "sells to / works with C-level"
+      keywords: [c-level, cxo, executive stakeholders, vp and above, senior executives]
+    revenue_linked:
+      label: "close to revenue"
+      keywords: [quota, pipeline, revenue, deal cycle, close deals, bookings]
+    ic_track:
+      label: "individual-contributor shaped"
+      special: ic_track             # satisfied when the ops-management check is clean
+
+  anti:
+    onsite_only:
+      label: "on-site / hybrid"
+      special: onsite
+    people_management:
+      label: "looks like ops/delivery-team management, not IC or product leadership"
+      special: ops_management
+      # Managing *these* functions is the thing to avoid...
+      ops_functions: [solutions engineer, solutions architect, forward deployed,
+                      customer success, professional services, delivery,
+                      implementation, technical support, support team,
+                      technical account manag]
+      # ...while these titles are fine even though they manage people.
+      leadership_ok: [ceo, chief executive, co-founder, cofounder, founder,
+                      entrepreneur in residence, founder in residence, general manager,
+                      product manager, product management, product owner]
+    delivery_ownership:
+      label: "owns the delivery / implementation tail"
+      keywords: [own the delivery, delivery ownership, manage the implementation,
+                 post-sales delivery, own implementation, end-to-end delivery]
+    eng_gated:
+      label: "hard engineering / CS-degree gate"
+      keywords: [computer science degree, must be able to code, production code,
+                 strong coding, years of software engineering]
+
+# --- LLM role screen ---------------------------------------------------------
+# Titles lie. This is Stage 2 of run.py: each surviving posting's description is
+# sent to the LLM with the description below, and roles it judges a mismatch are
+# dropped. Write it in plain English, in the second/third person — it becomes the
+# system prompt. Needs an API key; silently skipped without one.
+screen:
+  looking_for: >
+    business-facing roles: solutions consulting, pre-sales / sales engineering,
+    forward-deployed product work.
+  accept_when: >
+    the role centers on discovery, demos, proof-of-concept ownership (not deep
+    implementation), relationship-building with buyers, and translating business
+    needs into a solution story.
+  reject_when: >
+    the job description requires hands-on production coding, infrastructure/DevOps
+    ownership (Kubernetes, Terraform, CI/CD), "software engineering experience" in
+    a named language, debugging production systems, or a coding assessment in the
+    interview process — even if the title says "Solutions Architect".
+
+# --- Cover-note drafts -------------------------------------------------------
+# First drafts only. A human edits and sends — the agent never submits anything.
+# {title} and {company} are substituted; differentiators come from profile.yaml.
+cover:
+  intros:
+    default: >
+      I'm reaching out about the {title} role at {company}.
+    solutions: >
+      I'm reaching out about the {title} role. My work sits where new technology
+      meets enterprise buyers: discovery, solution design, and something working
+      early enough to test the idea before a full build.
+  closing: >
+    If {company} is working on this, I'd be glad to talk.
+  max_differentiators: 3
+
+# --- LinkedIn feed / Boolean content search (Layer 2, run in your browser) ----
+# The best roles often get posted in the FEED by founders and hiring managers,
+# not on any job board. `linkedin_searches.py` turns this into clickable links.
+linkedin:
+  # Strongest title phrases per track — keep short, LinkedIn truncates long queries.
+  track_titles:
+    solutions: ["solutions consultant", "presales", "sales engineer", "forward deployed"]
+    product: ["AI product manager", "GenAI product"]
+  # Some title-list + quoted-intent combos silently return 0 results on LinkedIn.
+  # If that happens for a track, put a trimmed 2-3 title list here as an override.
+  track_titles_short: {}

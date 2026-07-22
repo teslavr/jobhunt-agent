@@ -1,0 +1,144 @@
+# How to actually use this
+
+Plain-language walkthrough. If you've never run a Python script before, this is the
+page for you.
+
+## The idea in one sentence
+
+A robot checks hundreds of company career pages and job boards for you, ranks what it
+finds against your profile, and drafts your resume and cover letter — you read,
+decide, and apply yourself. It never sends anything.
+
+## Why three channels, not one
+
+No single source sees everything:
+
+1. **The agent (this code)** — pulls postings from company career APIs (Greenhouse,
+   Lever, Ashby) and job boards. Ranks them, drafts cover notes. Runs when you say so.
+2. **The LinkedIn feed** — the best startup roles get posted by founders in the feed and
+   never reach a board. The agent generates ready-made searches; you click and DM the
+   person directly.
+3. **LinkedIn saved alerts** — set up once in LinkedIn itself, and it emails you matches.
+   Nothing to do with this repo, but worth ten minutes of your time.
+
+---
+
+## One-time setup
+
+```bash
+python3 -m pip install --user -r requirements.txt
+python3 onboard.py
+```
+
+The interview takes about five minutes. Have your resume file handy — a `.md`, `.txt`,
+`.docx` or `.pdf` all work.
+
+**Optional but worth it:** get a free Gemini API key from
+[aistudio.google.com](https://aistudio.google.com/apikey) and export it before running
+onboarding:
+
+```bash
+export GEMINI_API_KEY=your-key-here
+```
+
+With a key, the agent reads your resume into structured data, designs your search
+strategy, and later rewrites your resume for each specific role. Without one it still
+runs — you fill in a bit more by hand and the tailoring is a mechanical reorder. Cost
+with a key is roughly a cent per run.
+
+To keep the key set permanently, add that `export` line to `~/.zshrc` (macOS) or
+`~/.bashrc` (Linux).
+
+### Then check two things
+
+```bash
+python3 run.py --doctor
+```
+
+This verifies the company list resolves. Fix or delete any company marked `✗` in
+`companies.yaml` — and while you're in there, replace the starter list with companies
+you actually want to work for. That list is the single biggest lever on result quality.
+
+Open `profile.yaml` and read it. If onboarding filled in your experience from a resume,
+check it got the facts right. If it left a placeholder, replace it with your real roles
+now — the resume generator copies it verbatim.
+
+---
+
+## Your routine — 10-15 minutes, whenever you feel like it
+
+### Step 1. Get a fresh list
+
+```bash
+python3 run.py
+```
+
+A couple of minutes later you have `digests/digest_<today>.md`. Open it in any editor.
+You'll see the top roles ranked for you, and for each one: the score and why, **"do you
+pass?"**, **"does it suit you?"**, a link, and a draft cover note.
+
+Read the **funnel line** near the top. It tells you how many postings were dropped at
+each stage. If everything is getting dropped at one stage, that's a config problem —
+see Tuning below.
+
+### Step 2. Prepare an application
+
+Pick a job number from the digest:
+
+```bash
+python3 apply.py --date 2026-07-22 --id 3
+```
+
+You get a folder under `applications/` with your resume and cover letter as `.md`,
+`.docx` and `.pdf`, plus a checklist. **Read them.** The agent is drafting from a
+template and a job description — it doesn't know what you know. Fix anything that
+reads wrong, then apply at the link yourself.
+
+### Step 3. Hunt the feed
+
+```bash
+python3 linkedin_searches.py
+```
+
+Open `linkedin_searches.md` and click a link. It lands on LinkedIn's Posts search in
+your own browser. Set **Date posted → Past week**, sort by **Latest**, skim, and reply
+to the poster. Replying to a founder's own post beats a form submission by a wide
+margin.
+
+---
+
+## Prefer clicking to typing?
+
+```bash
+python3 web.py
+```
+
+Opens `http://127.0.0.1:8765` — local only, nothing exposed to the internet. Refresh
+the list, browse cards, prepare applications, open the LinkedIn searches. The buttons
+only fetch and prepare files. **You still apply yourself.**
+
+---
+
+## Tuning
+
+Everything lives in `config.yaml`, and `config.example.yaml` next to it explains every
+key. The knobs you'll actually reach for:
+
+| Symptom | Fix |
+|---|---|
+| Digest is nearly empty | `tracks` titles are too narrow — add the variants postings really use. Or `min_score` is too high. |
+| Digest is full of noise | Add phrases to `title_exclude`; raise `min_score`; tighten `tracks`. |
+| Wrong kind of role keeps appearing | Sharpen `screen.reject_when` — that's the LLM's instruction for what to throw out. |
+| Everything is dropped as "region-restricted" | Your `location.eligible` list doesn't match how postings word locations. Add the wordings you see. |
+| Good roles dropped as "hard-blocked" | Check `fit.blockers` — a keyword there is too aggressive. |
+| Comp filtering feels wrong | `salary.floor` only drops a role when a salary is actually stated and is below it. |
+
+After any change, just run `python3 run.py` again. Nothing is cached.
+
+---
+
+## Two things this will never do
+
+It will never submit an application, and it will never scrape a site that forbids it.
+Both are deliberate. An auto-applied application is a wasted application, and a scraped
+LinkedIn account is a banned LinkedIn account.

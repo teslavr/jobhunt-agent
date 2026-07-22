@@ -1,0 +1,178 @@
+# jobhunt-agent
+
+A small, local job-search agent. It pulls roles from **public ATS feeds**
+(Greenhouse, Lever, Ashby) and job-board APIs, filters and scores them against
+your profile, and writes a daily Markdown **digest** with a first-draft cover note
+per role. For any role you like, it builds a tailored **resume + cover letter +
+checklist** package.
+
+**No scraping. No auto-apply.** Every source is a public API the company or board
+publishes on purpose. Nothing is ever submitted on your behalf — you read the
+drafts, edit them, and apply yourself.
+
+It is configured entirely through two YAML files. There is nothing about any
+particular person in the code.
+
+---
+
+## Quick start
+
+```bash
+git clone https://github.com/teslavr/jobhunt-agent.git
+cd jobhunt-agent
+python3 -m pip install --user -r requirements.txt
+
+python3 onboard.py           # interview: who you are, what you want, your constraints
+python3 run.py               # -> digests/digest_<today>.md
+```
+
+`onboard.py` asks who you are, points at your resume, asks what you're hunting for
+and what would make a role wrong for you, then writes `profile.yaml` (you) and
+`config.yaml` (your strategy). Both are plain YAML you can edit forever after.
+
+If you export an API key first, onboarding reads your resume and designs the search
+strategy for you:
+
+```bash
+export GEMINI_API_KEY=...      # or: export ANTHROPIC_API_KEY=...
+python3 onboard.py --resume ~/Documents/cv.pdf
+```
+
+Without a key everything still works — you fill in a few fields by hand, and the
+resume tailoring falls back to a mechanical reorder instead of a real rewrite.
+
+**Using Claude Code (or another coding agent)?** Just open the repo and say
+*"set me up"* — see [CLAUDE.md](CLAUDE.md). It'll read your resume, interview you,
+and write both files conversationally.
+
+---
+
+## The daily loop
+
+```bash
+python3 run.py                          # fresh digest
+python3 apply.py --date 2026-07-22 --id 3   # package for job #3
+python3 web.py                          # or click through it all at http://127.0.0.1:8765
+```
+
+Read `digests/digest_<date>.md`. Each role shows:
+
+- **Score + why** — which weights fired (title, remote, salary, your keyword signals).
+- **Do you pass?** — candidate → role fit: strengths, soft gaps, hard blockers.
+  Blocked roles (clearance, a language you don't speak, on-site where you can't be)
+  are dropped before you ever see them.
+- **Suits you?** — role → candidate fit: money against your floor, remote, the things
+  you said you wanted, and the things you said you'd rather avoid.
+- **A cover-note draft**, in your tone, to edit and send.
+
+`apply.py` writes `applications/<company>_<id>/` containing `resume.md/.docx/.pdf`,
+`cover_letter.md/.docx/.pdf` and a `checklist.md` with the apply link, your pass/suits
+summary, and the gaps to address. **It never fills a form or sends anything.**
+
+---
+
+## How it works
+
+```
+companies.yaml ─┐
+                ├─► sources.py   Greenhouse / Lever / Ashby / board APIs → normalized jobs
+config.yaml  ───┤        │
+profile.yaml ───┘        ▼
+                   score.py      filter by title/location/salary, score 0–100, diversify
+                         │
+                         ▼
+                   fit.py        gate: "do I pass?" (hard blockers only)
+                         │
+                         ▼
+              llm.screen_role()  optional stage 2 — read the actual JD and ask whether
+                         │       this really is the kind of role you want. Titles lie.
+                         ▼
+                   fit.py        rate: "does it suit me?"
+                         │
+                         ▼
+          render.py + coverletter.py → digests/digest_<date>.md
+                                     → digests/jobs_<date>.json  (input for apply.py)
+```
+
+### Two files, no code changes
+
+| | |
+|---|---|
+| **`profile.yaml`** | Who you are: contact details, work authorization, salary floor, experience, skills, languages, differentiators, and the tags for what you want / want to avoid. |
+| **`config.yaml`** | How to hunt: `tracks` (the kinds of role you're after and the title phrases that identify them), `signals` (keyword bonuses and penalties), `fit` (blockers, soft gaps, strengths), `criteria` (what your want/avoid tags actually mean), location scope, salary bars, and the cover-letter templates. |
+
+Both ship as annotated `*.example.yaml` files. Read those — they document every key.
+
+### Tracks
+
+A **track** is one kind of role you're hunting. Most people have one; some have two
+or three that need different searches (say, `solutions` and `product`). Each posting
+is matched to a track by title substring, scored, and labelled in the digest. Give a
+track a `bonus` to float it above the others.
+
+### The LLM role screen (optional, recommended)
+
+Job titles are unreliable — a "Solutions Architect" is sometimes pre-sales and
+sometimes Kubernetes. Keyword matching can't tell them apart, because job
+descriptions phrase the technical bar a hundred different ways. So stage 2 sends each
+surviving posting's full description to an LLM with the `screen:` prose from your
+config — what you're looking for, what should be accepted, what should be rejected —
+and drops the mismatches. Costs roughly a cent per run. Skipped silently without a key.
+
+### Layer 2 — the LinkedIn feed
+
+Many of the best roles never reach a job board: a founder posts "we're hiring" in the
+feed and fills it from the replies within days. Scraping that feed is against
+LinkedIn's terms and gets accounts banned, so this repo doesn't. Instead:
+
+```bash
+python3 linkedin_searches.py     # -> linkedin_searches.md
+```
+
+That writes ready-to-click Boolean searches built from your tracks. You open one in
+your own logged-in browser, filter to **Past week**, sort by **Latest**, and reply to
+the poster directly. No automation, no risk to your account.
+
+---
+
+## Adding sources
+
+`companies.yaml` is the target list. Find a company's slug in its careers URL:
+
+| URL | `ats:` |
+|---|---|
+| `boards.greenhouse.io/SLUG` | `greenhouse` |
+| `jobs.lever.co/SLUG` | `lever` |
+| `jobs.ashbyhq.com/SLUG` | `ashby` |
+
+```bash
+python3 run.py --doctor    # check which slugs still resolve
+```
+
+Dead slugs are skipped with a warning, never a crash. Aggregator feeds
+(`remoteok`, `justjoin`, `nofluff`) are pulled whole and filtered like everything else.
+
+---
+
+## Limits, honestly
+
+- **Fit is heuristic.** It's regex over the posting text, not a careful read. Flags are
+  prompts to verify, not verdicts. A US-based role can still show up as "remote" if the
+  text says so — the checklist always tells you to confirm remote, timezone, and work
+  authorization yourself.
+- **Some roles aren't on any ATS.** Venture studios, small startups, and anything filled
+  through a network won't appear. That's what the LinkedIn layer is for.
+- **Salary normalization is approximate.** Exchange rates are static values in
+  `config.yaml` — update them if they drift enough to matter.
+- **Scheduling is deliberately manual.** Run it when you want a digest.
+
+## Contributing
+
+More fetchers are the most useful contribution: WeWorkRemotely (RSS), Remotive (API),
+Hacker News "Who is hiring" (Algolia), and country-specific boards. A fetcher is one
+function returning normalized dicts — see `jobhunt/sources.py`.
+
+Please keep the two rules that make this thing safe to run: **only public APIs**, and
+**never submit anything on the user's behalf.**
+
+MIT licensed.

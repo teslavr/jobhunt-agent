@@ -1,0 +1,21 @@
+# Your data. Never commit these — they contain your resume, contacts and salary.
+profile.yaml
+config.yaml
+digests/
+applications/
+linkedin_searches.md
+resume.*
+cv.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

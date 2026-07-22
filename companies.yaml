@@ -1,0 +1,44 @@
+# Where to look. This is a starter list — the whole point is to replace it with
+# the companies YOU care about. Unknown or dead slugs are skipped with a warning,
+# never a crash; check them with `python3 run.py --doctor`.
+#
+# How to find a company's slug: open its careers page and look at the URL.
+#   boards.greenhouse.io/SLUG  or  job-boards.greenhouse.io/SLUG   -> ats: greenhouse
+#   jobs.lever.co/SLUG                                             -> ats: lever
+#   jobs.ashbyhq.com/SLUG                                          -> ats: ashby
+#
+# Optional per-company fields:
+#   tier:   your own A/B/C/D grouping (shown in the digest; purely informational)
+#   us_hq:  true if headquartered in the US — feeds the `remote_us_hq` score
+#   tags:   free-form labels, for your own filtering later
+
+companies:
+  # --- Greenhouse ---
+  - {name: Anthropic,    ats: greenhouse, slug: anthropic,   tier: D, us_hq: true,  tags: [ai]}
+  - {name: Databricks,   ats: greenhouse, slug: databricks,  tier: D, us_hq: true,  tags: [data, ai]}
+  - {name: GitLab,       ats: greenhouse, slug: gitlab,      tier: D, us_hq: true,  tags: [devtools, all-remote]}
+  - {name: Vercel,       ats: greenhouse, slug: vercel,      tier: D, us_hq: true,  tags: [devtools]}
+  - {name: Contentful,   ats: greenhouse, slug: contentful,  tier: D, us_hq: false, tags: [saas, emea]}
+
+  # --- Lever ---
+  - {name: Palantir,     ats: lever,      slug: palantir,    tier: D, us_hq: true,  tags: [data, forward-deployed]}
+  - {name: Contentsquare, ats: lever,     slug: contentsquare, tier: D, us_hq: false, tags: [analytics, emea]}
+
+  # --- Ashby (often exposes salary ranges and a direct apply URL) ---
+  - {name: OpenAI,       ats: ashby,      slug: openai,      tier: D, us_hq: true,  tags: [ai]}
+  - {name: ElevenLabs,   ats: ashby,      slug: elevenlabs,  tier: C, us_hq: true,  tags: [ai, voice]}
+  - {name: Perplexity,   ats: ashby,      slug: perplexity,  tier: C, us_hq: true,  tags: [ai, search]}
+  - {name: LangChain,    ats: ashby,      slug: langchain,   tier: B, us_hq: true,  tags: [ai, devtools]}
+  - {name: Dust,         ats: ashby,      slug: dust,        tier: B, us_hq: false, tags: [ai, agents, emea]}
+
+# --- Aggregator feeds: pulled whole, then filtered and scored like everything else.
+# Enable the ones that fit where you are. Regional boards are often salary-transparent,
+# which makes scoring much better than the big global boards.
+feeds:
+  - {name: RemoteOK,     ats: remoteok}                    # global remote, annual USD
+  # - {name: JustJoin.it,  ats: justjoin, pages: 3}        # Poland/CEE IT, PLN
+  # - {name: NoFluffJobs,  ats: nofluff}                   # Poland/CEE IT, PLN
+  #
+  # If you enable a regional board, also add its source key to `local_sources:` in
+  # config.yaml so those roles get their own reserved section in the digest:
+  #   local_sources: [justjoin, nofluff]

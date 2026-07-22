@@ -1,0 +1,97 @@
+# ── Who you are ───────────────────────────────────────────────────────────────
+# The single source of truth for fit-matching and for generating tailored resumes
+# and cover letters. `config.yaml` holds the hunting strategy; this file holds you.
+#
+# `python3 onboard.py` writes this file from your answers (and from your existing
+# resume, if you point it at one). Edit by hand any time — nothing is in the code.
+#
+# This example is a fictional person, filled in so you can see the shape.
+
+name: Alex Doe
+location: "Lisbon, Portugal (WET)"
+email: alex.doe@example.com
+phone: "+351 900 000 000"
+linkedin: linkedin.com/in/alexdoe
+website: ""                        # optional
+
+# --- Eligibility & logistics -------------------------------------------------
+work_authorization: "EU (Portugal)"    # free text; also used to skip work-auth blockers
+open_to_relocation: false
+remote_only: true
+timezone: WET
+years_experience: 12                   # used to flag "senior bar" gaps
+
+salary:
+  currency: EUR
+  floor: 70000                         # hard minimum, annual
+  target: 85000                        # the number you actually want
+
+# --- The pitch ---------------------------------------------------------------
+headline: "Solutions & AI | turns enterprise problems into working prototypes"
+
+summary: >
+  Twelve years between product and the customer. Strongest at the front half:
+  discovery, a prototype people can actually use, and the early iteration that
+  proves a direction before a full build. Comfortable with senior stakeholders,
+  hands over cleanly once the shape is clear.
+
+# Grouped so the right ones can be surfaced per role. Groups are yours to name.
+skills:
+  gtm: [solution consulting, presales, sales engineering, solution design,
+        product discovery, proof of concept, technical demos, stakeholder management]
+  ai: [generative ai, large language models, ai agents, prompt engineering, rag,
+       rapid prototyping]
+  product: [product management, product strategy, mvp, saas, b2b, roadmapping]
+  tools: [sql, figma, jira, analytics, git]
+
+languages:                     # professional / native / fluent count as "spoken";
+  english: professional        # anything else is treated as a gap if a role demands it
+  portuguese: limited
+
+experience:
+  - title: Senior Solutions Consultant
+    company: Example SaaS Co
+    dates: "Mar 2021 – Present"
+    bullets:
+      - "Ran technical discovery and solution design for enterprise deals across EMEA."
+      - "Built working prototypes during the sales cycle to de-risk the buying decision."
+      - "Partnered with product on what shipped next, based on what deals kept stalling on."
+    tags: [presales, solutions, enterprise, prototyping]
+  - title: Product Manager
+    company: Another Company
+    dates: "Jun 2017 – Feb 2021"
+    bullets:
+      - "Owned a B2B product line from first customers through to a stable revenue base."
+      - "Ran the discovery → MVP → iterate loop with a small cross-functional team."
+    tags: [product, 0-to-1, saas]
+
+education:
+  - "MSc, Information Systems — Example University (2011–2013)"
+
+# Woven into cover letters. Keep them plain — understated beats salesy.
+differentiators:
+  - "I prototype hands-on, so I can show something running rather than describe it."
+  - "Comfortable with senior stakeholders: I think in budgets and outcomes, not features."
+  - "Most useful early — discovery and proof — and I hand over cleanly."
+
+# Anything the LLM must never name in a resume or cover letter (confidential
+# clients, unannounced projects). Referred to generically instead.
+confidential: []
+# e.g.
+# confidential:
+#   - what: "the client at Example SaaS Co"
+#     say_instead: "a large enterprise client"
+
+# --- What you want, and what you don't --------------------------------------
+# These are tags. Their definitions (keywords, checks) live in config.yaml under
+# `criteria:` — add your own tags in both places.
+wants:
+  - remote
+  - zero_to_one
+  - genai
+  - c_level_contact
+anti:
+  - onsite_only
+  - people_management
+  - delivery_ownership
+  - eng_gated

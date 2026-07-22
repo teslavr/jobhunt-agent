@@ -1,0 +1,5 @@
+pyyaml>=6.0          # required — everything is configured in YAML
+python-docx>=1.1     # optional — .docx resumes/covers, and reading a .docx resume
+fpdf2>=2.8           # optional — .pdf resumes/covers
+anthropic>=0.117     # optional — only if you use ANTHROPIC_API_KEY for tailoring
+pypdf>=4.0           # optional — only to read a .pdf resume during onboarding
