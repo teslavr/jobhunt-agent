@@ -5,9 +5,16 @@ coding agent) opened in this directory, this file tells you how to help.
 
 ## Ground rules — these are not negotiable
 
-1. **Never submit an application.** Never fill a form, click Apply, or send a message
-   on the user's behalf. Prepare drafts; the human sends them. This is the core promise
-   of the project.
+1. **You do not submit applications; `submit.py` does, when the user runs it.** Never
+   click Apply in a browser yourself, and never send a message on the user's behalf.
+   The user drives sending — your job is the drafts and the tooling.
+   If you change `submit.py` or `jobhunt/forms.py`, the four invariants below are the
+   point of the module and must survive any refactor:
+   - never type a value that isn't from `profile.yaml` or `apply.answers` in config;
+   - never report `submitted` without positive evidence (see `forms.verify_submitted`);
+   - never interact with a CAPTCHA, and never try to look human to a bot check;
+   - never send twice to the same URL, and respect `apply.daily_cap`.
+   `tests/test_submit.py` locks all four in. Run it after touching either file.
 2. **Never scrape LinkedIn** or any site that forbids it. Sources are public ATS APIs
    only. The LinkedIn layer generates links for the human to click in their own browser.
 3. **Never invent facts about the user.** Resumes and cover letters may only contain
@@ -64,6 +71,10 @@ lets the user get a real rewrite without exporting an API key. Read the job from
 Keep the tone understated. No hype adjectives, no invented metrics, no exclamation
 marks. Plain sentences about real work read better than enthusiasm.
 
+If the user is hitting "handed to you" a lot, the fix is usually to help them write
+`apply.answers` in `config.yaml` — notice period, salary expectation, visa status,
+"why us". Offer to draft those from their profile, in their words, for them to approve.
+
 ## Layout
 
 | Path | What it is |
@@ -78,6 +89,9 @@ marks. Plain sentences about real work read better than enthusiasm.
 | `jobhunt/fit.py` | Two-way fit: "do I pass?" and "does it suit me?" |
 | `jobhunt/llm.py` | Optional LLM: tailoring, role screen, onboarding extraction |
 | `jobhunt/render*.py` | Digest markdown, and DOCX/PDF output |
+| `submit.py` | Fills and (with `--send`) submits a form. Optional Playwright extra |
+| `jobhunt/forms.py` | Field detection, value planning, submit verification |
+| `tests/` | Fixture-based tests. No network, no real employer touched |
 
 Everything user-specific lives in YAML. If you find yourself hard-coding a person's
 city, employer, or salary into a `.py` file, that's a bug — move it to config.

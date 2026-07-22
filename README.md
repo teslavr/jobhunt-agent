@@ -6,9 +6,10 @@ your profile, and writes a daily Markdown **digest** with a first-draft cover no
 per role. For any role you like, it builds a tailored **resume + cover letter +
 checklist** package.
 
-**No scraping. No auto-apply.** Every source is a public API the company or board
-publishes on purpose. Nothing is ever submitted on your behalf — you read the
-drafts, edit them, and apply yourself.
+**No scraping.** Every source is a public API the company or board publishes on
+purpose. Applications are yours to approve: the agent drafts them, and an optional
+`submit.py` can fill and send the form once you've read what it wrote — never
+inventing an answer, never touching a CAPTCHA, never applying twice.
 
 It is configured entirely through YAML. There is nothing about any particular
 person in the code.
@@ -69,7 +70,35 @@ Read `digests/digest_<date>.md`. Each role shows:
 
 `apply.py` writes `applications/<company>_<id>/` containing `resume.md/.docx/.pdf`,
 `cover_letter.md/.docx/.pdf` and a `checklist.md` with the apply link, your pass/suits
-summary, and the gaps to address. **It never fills a form or sends anything.**
+summary, and the gaps to address. `apply.py` itself never touches a form.
+
+### Sending it (optional)
+
+```bash
+pip install -r requirements-apply.txt && python3 -m playwright install chromium
+
+python3 submit.py --date 2026-07-22 --id 3           # show what it would fill, type nothing
+python3 submit.py --date 2026-07-22 --id 3 --fill    # fill it, stop at the Submit button
+python3 submit.py --date 2026-07-22 --id 3 --send    # fill it and submit
+```
+
+It sends exactly the resume and cover letter `apply.py` produced — what you read is
+what the employer gets. Four rules it will not break:
+
+- **It never invents an answer.** Values come from `profile.yaml` or from answers you
+  wrote in `config.yaml` (`apply.answers`). A required question neither can answer stops
+  the send and hands you the form with everything else already filled in.
+- **It never claims a submit it can't prove.** After pressing Submit it looks for real
+  evidence — a navigation, a confirmation message, the form disappearing. Without one
+  the run is logged `uncertain`, not `submitted`, because believing you applied when you
+  didn't is worse than any amount of manual work.
+- **It never touches a CAPTCHA** or pretends to be human to a bot check. Ashby serves a
+  reCAPTCHA, so Ashby is always a hand-off.
+- **It never applies twice**, and stops at `apply.daily_cap` per day. Every run appends
+  to `applications/submitted.jsonl`.
+
+Automated: **Greenhouse** and **Lever** — stable forms, no bot checks. Everything else
+is filled where possible and handed to you.
 
 ---
 
@@ -188,14 +217,24 @@ kills a run.
 - **Salary normalization is approximate.** Exchange rates are static values in
   `config.yaml` — update them if they drift enough to matter.
 - **Scheduling is deliberately manual.** Run it when you want a digest.
+- **Auto-submit is not a volume strategy.** It removes the typing, not the thinking. A
+  hundred generic applications still lose to five considered ones — the `answers` you
+  write in your config are doing the real work, so write them properly.
 
 ## Contributing
 
-More fetchers are the most useful contribution: WeWorkRemotely (RSS), Remotive (API),
-Hacker News "Who is hiring" (Algolia), and country-specific boards. A fetcher is one
-function returning normalized dicts — see `jobhunt/sources.py`.
+More sources are the most useful contribution — country-specific boards especially,
+since the current set skews English-language and European. A fetcher is one function
+returning normalized dicts; see `jobhunt/sources.py` and add it to `sources.yaml` with
+tags so onboarding can pick it. Form support for another ATS is the second most useful:
+see `jobhunt/forms.py` and add a fixture under `tests/fixtures/`.
 
-Please keep the two rules that make this thing safe to run: **only public APIs**, and
-**never submit anything on the user's behalf.**
+Please keep the rules that make this safe to run: **only public APIs**, **never invent
+an answer on the user's behalf**, **never claim a submit you can't prove**, and **never
+touch a CAPTCHA or a bot check**. `tests/` enforces the last three.
+
+```bash
+python3 tests/test_forms.py && python3 tests/test_submit.py
+```
 
 MIT licensed.

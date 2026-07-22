@@ -6,8 +6,8 @@ page for you.
 ## The idea in one sentence
 
 A robot checks hundreds of company career pages and job boards for you, ranks what it
-finds against your profile, and drafts your resume and cover letter — you read,
-decide, and apply yourself. It never sends anything.
+finds against your profile, and drafts your resume and cover letter — you read and
+decide, and it can then fill in and send the application for you.
 
 ## Why three channels, not one
 
@@ -98,7 +98,31 @@ python3 apply.py --date 2026-07-22 --id 3
 You get a folder under `applications/` with your resume and cover letter as `.md`,
 `.docx` and `.pdf`, plus a checklist. **Read them.** The agent is drafting from a
 template and a job description — it doesn't know what you know. Fix anything that
-reads wrong, then apply at the link yourself.
+reads wrong.
+
+Then either apply at the link yourself, or let the agent do the typing:
+
+```bash
+python3 submit.py --date 2026-07-22 --id 3           # show what it would fill
+python3 submit.py --date 2026-07-22 --id 3 --send    # fill it and submit
+```
+
+This needs the optional extras once:
+
+```bash
+pip install -r requirements-apply.txt && python3 -m playwright install chromium
+```
+
+Start with no flags — it prints every field and the value it would type, and touches
+nothing. When that looks right, add `--send`.
+
+If it says **"handed to you"**, a required question had no answer in your profile or
+config. Add it under `apply.answers` in `config.yaml` (notice period, salary
+expectation, visa status — the same five questions come up forever) and it will sail
+through next time.
+
+If it says **"could not confirm"**, treat that as not applied and go check yourself.
+It would rather admit uncertainty than let you believe you applied when you didn't.
 
 ### Step 3. Hunt the feed
 
@@ -143,8 +167,21 @@ After any change, just run `python3 run.py` again. Nothing is cached.
 
 ---
 
-## Two things this will never do
+## What this will never do
 
-It will never submit an application, and it will never scrape a site that forbids it.
-Both are deliberate. An auto-applied application is a wasted application, and a scraped
-LinkedIn account is a banned LinkedIn account.
+**It will never scrape a site that forbids it.** A scraped LinkedIn account is a banned
+LinkedIn account, and the feed searches are worth more than anything scraping would add.
+
+**It will never invent an answer for you.** Everything it types comes from your profile
+or from answers you wrote yourself. A question it can't answer stops the run.
+
+**It will never tell you it applied unless it can prove it.** A click is not proof; a
+confirmation page is.
+
+**It will never touch a CAPTCHA.** If a form has one, you finish that one by hand.
+
+And a word of advice the tool can't enforce: `--send` removes the typing, not the
+thinking. The reason this pipeline scores and screens so carefully is that five
+considered applications beat a hundred sprayed ones. Auto-submit is there so a good
+application costs you thirty seconds instead of ten minutes — not so you can send
+three hundred of them.

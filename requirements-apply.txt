@@ -1,0 +1,6 @@
+# Optional extras — only needed for `submit.py` (filling and sending application forms).
+# The rest of the agent runs on the standard library plus what's in requirements.txt.
+#
+#   pip install -r requirements-apply.txt
+#   python3 -m playwright install chromium     # ~100MB browser download, one time
+playwright>=1.40

@@ -1,0 +1,19 @@
+<!doctype html><html><body>
+<h1>Apply for Solutions Engineer</h1>
+<form id="application-form" onsubmit="window.location='/lever.co/submitted.html'; return false;">
+  <label for="f_resume">Resume/CV</label><input type="file" name="resume" id="f_resume" required>
+  <label for="f_name">Full name ✱</label><input type="text" name="name" id="f_name" required>
+  <label for="f_email">Email ✱</label><input type="email" name="email" id="f_email" required>
+  <label for="f_phone">Phone</label><input type="text" name="phone" id="f_phone">
+  <label for="f_loc">Current location ✱</label><input type="text" name="location" id="f_loc" required>
+  <label for="f_org">Current company</label><input type="text" name="org" id="f_org">
+  <label for="f_li">LinkedIn URL</label><input type="text" name="urls[LinkedIn]" id="f_li">
+  <label for="f_gh">GitHub URL</label><input type="text" name="urls[GitHub]" id="f_gh">
+  <fieldset><legend>Which languages do you speak?</legend>
+    <label><input type="checkbox" name="cards[x][English]" aria-required="true"> English (ENG)</label>
+    <label><input type="checkbox" name="cards[x][German]" aria-required="true"> German (DEU)</label>
+    <label><input type="checkbox" name="cards[x][Japanese]" aria-required="true"> Japanese (JPN)</label>
+  </fieldset>
+  <button type="submit" id="btn">Submit application</button>
+</form>
+</body></html>

@@ -264,6 +264,32 @@ cover:
     If {company} is working on this, I'd be glad to talk.
   max_differentiators: 3
 
+# --- Sending applications (optional — see submit.py) --------------------------
+# submit.py fills an application form from your profile and, with --send, submits it.
+# It only ever types values that come from profile.yaml or from `answers` below —
+# a required question it can't answer stops the send and hands you the form instead.
+apply:
+  daily_cap: 10            # refuse to send more than this in one day
+  settle_ms: 3500          # how long to wait for the form to render before reading it
+  confirm_ms: 7000         # how long to wait for a confirmation after pressing Submit
+
+  # Canned answers to the free-text questions employers keep asking. `match` is a
+  # regular expression tested against the field's label, name and id (case-insensitive);
+  # the first match wins. Write these once and most forms stop needing you.
+  answers: []
+  # e.g.
+  # answers:
+  #   - match: "notice period|when could you start|availability"
+  #     value: "One month's notice."
+  #   - match: "salary expectation|expected compensation|desired salary"
+  #     value: "80,000 EUR"
+  #   - match: "require (visa )?sponsorship|need sponsorship"
+  #     value: "No"
+  #   - match: "authorised|authorized to work"
+  #     value: "Yes — EU citizen"
+  #   - match: "how did you hear about"
+  #     value: "The company's careers page"
+
 # --- LinkedIn feed / Boolean content search (Layer 2, run in your browser) ----
 # The best roles often get posted in the FEED by founders and hiring managers,
 # not on any job board. `linkedin_searches.py` turns this into clickable links.

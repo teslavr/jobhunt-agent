@@ -22,3 +22,6 @@ env/
 
 # Written by onboard.py from your answers (see sources.yaml for the catalogue).
 companies.yaml
+
+# Playwright browser cache marker, if anyone runs from inside the repo
+.playwright/
