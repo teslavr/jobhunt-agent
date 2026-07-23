@@ -130,10 +130,17 @@ It would rather admit uncertainty than let you believe you applied when you didn
 python3 linkedin_searches.py
 ```
 
-Open `linkedin_searches.md` and click a link. It lands on LinkedIn's Posts search in
-your own browser. Set **Date posted → Past week**, sort by **Latest**, skim, and reply
-to the poster. Replying to a founder's own post beats a form submission by a wide
-margin.
+Open `linkedin_searches.md` and click a link. Each track gives you a **Jobs board**
+search (already filtered to remote + past week) and **feed-post** searches. Skim, then
+reply to the poster or apply. Replying to a founder's own post beats a form submission
+by a wide margin.
+
+Don't want to click through all of them yourself? Point a **browser assistant** (Claude
+for Chrome, ChatGPT agent) at these links: it opens each one in your logged-in browser,
+reads the results at human pace, and hands you a shortlist — reading only, it never
+connects, messages, or applies. Copy the prompt from
+[LINKEDIN.md](LINKEDIN.md) to set it up. That guide also explains the one rule that
+keeps your account safe: the assistant finds, **you** send.
 
 ---
 

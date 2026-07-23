@@ -161,9 +161,15 @@ LinkedIn's terms and gets accounts banned, so this repo doesn't. Instead:
 python3 linkedin_searches.py     # -> linkedin_searches.md
 ```
 
-That writes ready-to-click Boolean searches built from your tracks. You open one in
-your own logged-in browser, filter to **Past week**, sort by **Latest**, and reply to
-the poster directly. No automation, no risk to your account.
+That writes ready-to-click Boolean searches built from your tracks — both **feed
+posts** (where founders announce hiring) and the **job board** (pre-filtered to remote
++ past week). You open one in your own logged-in browser and reply to the poster or
+apply. No scraping, no risk to your account.
+
+You can also let a **browser assistant** (Claude for Chrome, ChatGPT agent, …) open
+these links and read the results back as a shortlist — reading only, never sending or
+applying. The paste-ready prompt and the rules that keep your account safe are in
+[docs/LINKEDIN.md](docs/LINKEDIN.md).
 
 ---
 

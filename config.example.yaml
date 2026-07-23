@@ -301,3 +301,8 @@ linkedin:
   # Some title-list + quoted-intent combos silently return 0 results on LinkedIn.
   # If that happens for a track, put a trimmed 2-3 title list here as an override.
   track_titles_short: {}
+  # The generated Jobs-board links are filtered to remote by default. Set false to
+  # drop that filter (e.g. you're open to on-site in your city).
+  jobs_remote: true
+  # A browser assistant can open these links and read the results — never send or
+  # apply. See docs/LINKEDIN.md for the paste-ready prompt and the account-safety rules.
