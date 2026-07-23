@@ -194,8 +194,8 @@ def main():
     todo = []       # things the user must still fix by hand, printed at the end
 
     print("\n\033[1mjobhunt-agent — setup\033[0m")
-    print("Answers go into profile.yaml (you) and config.yaml (how to hunt).")
-    print("Both are plain YAML — everything is editable afterwards.")
+    print("Answers go into profile.yaml (you), config.yaml (how to hunt) and")
+    print("companies.yaml (where to look). All plain YAML — editable afterwards.")
     if has_llm:
         print("\033[2mAn LLM key is set: your resume and your answers will be parsed "
               "into structured config.\033[0m")
