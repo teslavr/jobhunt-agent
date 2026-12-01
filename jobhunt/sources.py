@@ -14,6 +14,8 @@ import urllib.error
 import urllib.parse
 from html import unescape
 
+from . import fx
+
 # Identify honestly. Point the URL at your fork if you publish one.
 _UA = {"User-Agent": "Mozilla/5.0 (jobhunt-agent; +https://github.com/teslavr/jobhunt-agent)"}
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -125,7 +127,8 @@ def fetch_ashby(company):
 
 
 def _normalize(company, source, title, location, url, description, updated,
-               apply_url=None, salary_summary=None, salary_annual=None):
+               apply_url=None, salary_summary=None, salary_annual=None,
+               salary_annual_min=None):
     return {
         "source": source,
         "company": company["name"],
@@ -139,34 +142,22 @@ def _normalize(company, source, title, location, url, description, updated,
         "apply_url": apply_url or url,
         "description": description or "",
         "salary_summary": salary_summary,          # human string if the source provides one
-        "salary_annual": salary_annual,    # normalized number for scoring, if known
+        "salary_annual": salary_annual,    # top of the range, annual, in your currency
+        "salary_annual_min": salary_annual_min,    # bottom of the range, if stated
         "updated": updated or "",
     }
 
 
 # ------------------------------------------------- aggregator feeds (regional + global)
-# Salaries from every source are normalized to YOUR currency for scoring. Rates come
-# from `salary.rates` in config.yaml (1 unit of X = this many units of your currency);
-# these are only the fallback defaults, assuming EUR.
-_RATES = {"eur": 1.0, "usd": 0.92, "gbp": 1.17, "pln": 0.23, "chf": 1.05}
-_UNIT = {"hour": 1920, "hourly": 1920, "month": 12, "monthly": 12, "mth": 12,
-         "year": 1, "yearly": 1}
-
-
+# Salaries from every source are normalized to YOUR currency for scoring. The rate
+# table lives in fx.py (live daily rates, `salary.rates` in config as the fallback).
 def set_rates(rates):
-    """Called once by run.py with `salary.rates` from config."""
-    global _RATES
-    if rates:
-        _RATES = {str(k).lower(): float(v) for k, v in rates.items()}
+    """Kept for callers that set a fixed table; run.py now uses fx.load()."""
+    fx.set_rates(rates)
 
 
 def _annual(amount, currency, unit="month"):
-    if not amount:
-        return None
-    fx = _RATES.get((currency or "").lower(), None)
-    if fx is None:
-        return None
-    return int(amount * fx * _UNIT.get((unit or "month").lower(), 12))
+    return fx.annual(amount, currency, unit)
 
 
 def _track_titled(title, tracks_cfg):
@@ -203,6 +194,7 @@ def fetch_justjoin(entry, tracks_cfg=None):
             et = (o.get("employmentTypes") or [{}])[0]
             hi = et.get("to") or et.get("from")
             ann = _annual(hi, et.get("currency"), et.get("unit"))
+            ann_lo = _annual(et.get("from"), et.get("currency"), et.get("unit"))
             summ = (f"{et.get('from')}–{et.get('to')} {et.get('currency','').upper()}/{et.get('unit','')}"
                     if hi else None)
             raw_skills = (o.get("requiredSkills") or []) + (o.get("niceToHaveSkills") or [])
@@ -218,7 +210,8 @@ def fetch_justjoin(entry, tracks_cfg=None):
             loc = ", ".join(x for x in (o.get("city", ""), o.get("workplaceType", "")) if x)
             job = _normalize({"name": o.get("companyName", "?")}, "justjoin", o.get("title", ""),
                              loc, f"https://justjoin.it/job-offer/{o.get('slug','')}", desc,
-                             o.get("publishedAt", ""), salary_summary=summ, salary_annual=ann)
+                             o.get("publishedAt", ""), salary_summary=summ, salary_annual=ann,
+                             salary_annual_min=ann_lo)
             if o.get("workplaceType") == "remote":
                 job["remote"] = True
             jobs.append(job)
@@ -238,6 +231,7 @@ def fetch_nofluff(entry, tracks_cfg=None):
         sal = p.get("salary") or {}
         hi = sal.get("to") or sal.get("from")
         ann = _annual(hi, sal.get("currency"), "month")
+        ann_lo = _annual(sal.get("from"), sal.get("currency"), "month")
         summ = (f"{sal.get('from')}–{sal.get('to')} {sal.get('currency','')}/mo ({sal.get('type','')})"
                 if hi else None)
         places = (p.get("location") or {}).get("places", [])
@@ -255,7 +249,8 @@ def fetch_nofluff(entry, tracks_cfg=None):
                 f"{' '.join(p.get('technology','') if isinstance(p.get('technology'), list) else [p.get('technology','')])}")
         job = _normalize({"name": p.get("name", "?")}, "nofluff", p.get("title", "").strip(),
                          city or "Poland", f"https://nofluffjobs.com/job/{p.get('url','')}", desc,
-                         p.get("posted", ""), salary_summary=summ, salary_annual=ann)
+                         p.get("posted", ""), salary_summary=summ, salary_annual=ann,
+                         salary_annual_min=ann_lo)
         if p.get("fullyRemote"):
             job["remote"] = True
         jobs.append(job)
@@ -272,11 +267,13 @@ def fetch_remoteok(entry):
     for j in data[1:] if data else []:  # first item is metadata
         hi = j.get("salary_max") or j.get("salary_min") or 0
         ann = _annual(hi, "usd", "year") if hi else None
+        ann_lo = _annual(j.get("salary_min"), "usd", "year")
         summ = f"${j.get('salary_min')}–${j.get('salary_max')}" if hi else None
         job = _normalize({"name": j.get("company", "?")}, "remoteok", j.get("position", ""),
                          j.get("location", "") or "Remote", j.get("url", ""),
                          strip_html(j.get("description", "")), str(j.get("date", "")),
-                         apply_url=j.get("apply_url", ""), salary_summary=summ, salary_annual=ann)
+                         apply_url=j.get("apply_url", ""), salary_summary=summ, salary_annual=ann,
+                         salary_annual_min=ann_lo)
         job["remote"] = True
         jobs.append(job)
     return jobs, None
@@ -458,6 +455,7 @@ def fetch_himalayas(entry=None):
         hi = j.get("maxSalary") or j.get("minSalary")
         period = (j.get("salaryPeriod") or "year").lower()
         ann = _annual(hi, j.get("currency") or "usd", period) if hi else None
+        ann_lo = _annual(j.get("minSalary"), j.get("currency") or "usd", period)
         summ = (f"{j.get('minSalary')}–{j.get('maxSalary')} "
                 f"{j.get('currency', '')}/{period}") if hi else None
         loc = ", ".join(j.get("locationRestrictions") or []) or "Remote"
@@ -465,7 +463,7 @@ def fetch_himalayas(entry=None):
         job = _normalize({"name": j.get("companyName", "?")}, "himalayas",
                          j.get("title", ""), loc, j.get("applicationLink", ""), desc,
                          str(j.get("pubDate", "")), salary_summary=summ,
-                         salary_annual=ann)
+                         salary_annual=ann, salary_annual_min=ann_lo)
         job["remote"] = True
         jobs.append(job)
     return jobs, None

@@ -142,6 +142,20 @@ or three that need different searches (say, `solutions` and `product`). Each pos
 is matched to a track by title substring, scored, and labelled in the digest. Give a
 track a `bonus` to float it above the others.
 
+Tracks don't blur into each other. Each posting belongs to exactly one, and the digest
+counts them separately. Set `min_per_track` so every track keeps a few slots in the
+shortlist. Any rule in `signals` or `fit` can carry `tracks: [key]` so it applies
+to that kind of role only. If the strategies differ completely (another location,
+another salary floor), use a separate clone of the repo with its own config.
+
+### Languages
+
+The agent detects the language each posting is written in. A posting in a language
+you don't list gets a soft gap. When you do work in it, the cover letter is written
+in that language: `apply.py` does this with an LLM, and the templated digest drafts
+do it when `cover.languages` has templates for that language. `cover.language: en`
+pins one language for every letter.
+
 ### The LLM role screen (optional, recommended)
 
 Job titles are unreliable — a "Solutions Architect" is sometimes pre-sales and
@@ -220,8 +234,10 @@ kills a run.
   authorization yourself.
 - **Some roles aren't on any ATS.** Venture studios, small startups, and anything filled
   through a network won't appear. That's what the LinkedIn layer is for.
-- **Salary normalization is approximate.** Exchange rates are static values in
-  `config.yaml` — update them if they drift enough to matter.
+- **Salary normalization is approximate.** Exchange rates are fetched once a day
+  (open.er-api.com, only your currency code is sent), with `salary.rates` as the
+  offline fallback. Hourly and monthly figures are annualized at 1,920 h / 12 months,
+  and the digest shows the whole converted range, not just its top.
 - **Scheduling is deliberately manual.** Run it when you want a digest.
 - **Auto-submit is not a volume strategy.** It removes the typing, not the thinking. A
   hundred generic applications still lose to five considered ones — the `answers` you

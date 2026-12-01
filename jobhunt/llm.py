@@ -13,6 +13,8 @@ import json
 import os
 import urllib.request
 
+from . import lang as _lang
+
 _TONE = (
     "Understated, non-salesy tone. No hype words ('passionate', 'world-class', "
     "'synergy'), no exclamation marks, no invented achievements."
@@ -41,8 +43,10 @@ def _system(profile):
         "support, omit it — do not fabricate.\n"
         f"2. {_TONE}\n"
         f"3. {_confidential_rules(profile) or 'No confidentiality constraints.'}\n"
-        "4. Rephrase and reorder emphasis to match the job's language and priorities, but "
+        "4. Rephrase and reorder emphasis to match the job's vocabulary and priorities, but "
         "keep every claim truthful to the profile.\n"
+        "5. Write in exactly the language the request names for each part — not the "
+        "language of these instructions.\n"
         "Return ONLY JSON matching the requested shape."
     )
 
@@ -79,17 +83,21 @@ def _first_name(profile):
     return str(profile.get("name", "")).strip().split(" ")[0] or "me"
 
 
-def _user_prompt(profile, job):
+def _user_prompt(profile, job, cfg=None):
+    letter = _lang.name_of(job.get("cover_lang") or _lang.cover_language(job, profile, cfg))
     return (
         f"PROFILE:\n{_profile_text(profile)}\n\n"
         f"JOB:\nTitle: {job.get('title')}\nCompany: {job.get('company')}\n"
         f"Location: {job.get('location')}\n"
         f"Description:\n{(job.get('description') or '')[:6000]}\n\n"
         "Produce JSON with:\n"
-        "- summary: a rewritten profile summary tuned to this role, <=90 words, first person.\n"
+        "- summary: a rewritten profile summary tuned to this role, <=90 words, first person, "
+        "in the same language as the PROFILE.\n"
         "- experience: one entry per PROFILE job, in the same order, with the SAME `company` "
-        "string, and `bullets` reworded toward this role (each <=1 line, only real facts).\n"
-        "- cover_letter: <=180 words, first person, plain and understated. Write 2-3 short "
+        "string, and `bullets` reworded toward this role (each <=1 line, only real facts), "
+        "in the same language as the PROFILE.\n"
+        f"- cover_letter: in {letter}, <=180 words, first person, plain and understated. "
+        "Write 2-3 short "
         "paragraphs SEPARATED BY A BLANK LINE (\\n\\n between paragraphs). End with a final "
         f"line '— {_first_name(profile)}' on its own."
     )
@@ -460,7 +468,7 @@ def _gemini(profile, job, cfg):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {
         "system_instruction": {"parts": [{"text": _system(profile)}]},
-        "contents": [{"role": "user", "parts": [{"text": _user_prompt(profile, job)}]}],
+        "contents": [{"role": "user", "parts": [{"text": _user_prompt(profile, job, cfg)}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
             "responseSchema": _GEMINI_SCHEMA,
@@ -518,7 +526,7 @@ def _claude(profile, job, cfg):
             max_tokens=int(lc.get("max_tokens", 3000)),
             system=_system(profile),
             output_config={"format": {"type": "json_schema", "schema": _CLAUDE_SCHEMA}},
-            messages=[{"role": "user", "content": _user_prompt(profile, job)}],
+            messages=[{"role": "user", "content": _user_prompt(profile, job, cfg)}],
         )
         text = next((b.text for b in resp.content if b.type == "text"), "")
         data = json.loads(text)

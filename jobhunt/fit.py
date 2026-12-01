@@ -9,18 +9,21 @@ flags are prompts for a human to verify, not verdicts.
 """
 import re
 
+from . import fx, lang as _lang
+
 # Languages a posting might demand. Anything in `languages:` in profile.yaml at
 # professional level or better is treated as spoken and never blocks.
 _LANGS = ["english", "german", "french", "spanish", "italian", "dutch", "arabic",
           "mandarin", "chinese", "japanese", "korean", "portuguese", "swedish",
-          "polish", "hebrew", "danish", "norwegian", "finnish", "czech", "turkish"]
+          "polish", "hebrew", "danish", "norwegian", "finnish", "czech", "turkish",
+          "russian", "ukrainian"]
 
 _FLUENCY_CUES = ("native", "fluent", "fluency", "professional", "proficiency",
                  "business-level", "business level")
 _LANG_SOFT = ("plus", "bonus", "nice to have", "preferred", "ideally", "a merit",
               "an advantage")
 
-_SPOKEN_LEVELS = ("professional", "native", "fluent", "c1", "c2")
+_SPOKEN_LEVELS = _lang.SPOKEN_LEVELS
 
 
 def _lang_required(sent, spoken):
@@ -43,6 +46,13 @@ def _has(text, *phrases):
     return any(p in text for p in phrases if p)
 
 
+def _for_track(rule, track):
+    """A rule with `tracks: [a, b]` only applies to postings matched to those tracks,
+    so each kind of role you hunt can have its own strengths, gaps and signals."""
+    only = rule.get("tracks")
+    return not only or track in only
+
+
 def _hit(text, rule, title=""):
     """True if a config rule's keywords appear. `scope: title` matches the title only."""
     words = [str(k).lower() for k in (rule.get("keywords") or [])]
@@ -53,11 +63,13 @@ def _hit(text, rule, title=""):
 
 
 def _spoken(profile):
-    """Languages the candidate can work in (professional or better)."""
+    """Languages the candidate can work in (professional or better), as English names —
+    so "английский: professional" in profile.yaml still counts as English."""
     ok = set()
     for lang, lvl in (profile.get("languages") or {}).items():
-        if str(lvl).lower() in _SPOKEN_LEVELS:
-            ok.add(str(lang).lower())
+        if str(lvl).strip().lower() in _SPOKEN_LEVELS:
+            c = _lang.code_of(lang)
+            ok.add(_lang.name_of(c).lower() if c else str(lang).lower())
     return ok or {"english"}
 
 
@@ -101,9 +113,16 @@ def candidate_fit(job, profile, cfg):
             blockers.append(f"on-site in {job['location']} (no relocation)")
 
     # Soft gaps — worth addressing, not disqualifying
+    track = job.get("track")
     for rule in fitcfg.get("soft_gaps") or []:
-        if _hit(text, rule, title):
+        if _for_track(rule, track) and _hit(text, rule, title):
             gaps.append(rule.get("label", "gap"))
+
+    # A posting written in a language you don't list is a language requirement in itself
+    posting = job.get("lang")
+    if posting and profile.get("languages") and \
+            _lang.name_of(posting).lower() not in spoken:
+        gaps.append(f"posting is in {_lang.name_of(posting)} — not in your languages")
 
     years = profile.get("years_experience")
     m = re.search(r"(\d{2})\+?\s*years", text)
@@ -116,7 +135,7 @@ def candidate_fit(job, profile, cfg):
 
     # Strengths
     for rule in fitcfg.get("strengths") or []:
-        if _hit(text, rule, title):
+        if _for_track(rule, track) and _hit(text, rule, title):
             strengths.append(rule.get("label", "match"))
 
     if blockers:
@@ -150,20 +169,23 @@ def _ops_management(title, text, rule):
 
 
 def _money(job, profile, pluses, flags):
+    """Judge the stated range against the floor. `salary_annual` (top) and
+    `salary_annual_min` (bottom) are already in your currency — score.py fills the top
+    from the posting text when the source gave no structured number."""
     sal = profile.get("salary") or {}
     floor = sal.get("floor") or 0
     cur = sal.get("currency", "EUR")
     money = job.get("salary_summary") or "not listed"
-    hi = job.get("salary_annual")
-    if hi is None:
-        nums = [int(n.replace(",", ""))
-                for n in re.findall(r"[\$€£]\s?(\d{2,3}(?:,\d{3})?)[kK]?", money)]
-        hi = (max(nums) * 1000 if nums and max(nums) < 1000 else (max(nums) if nums else None))
+    hi, lo = job.get("salary_annual"), job.get("salary_annual_min")
     if hi is not None and floor:
-        if hi >= floor:
-            pluses.append(f"comp above floor (~{hi:,} {cur}/yr; {money})")
+        shown = fx.fmt_range(lo, hi, cur)
+        detail = f"{shown}; {money}" if job.get("salary_summary") else shown
+        if (lo or hi) >= floor:
+            pluses.append(f"comp above floor ({detail})")
+        elif hi >= floor:
+            pluses.append(f"top of the range clears your floor, the bottom doesn't ({detail})")
         else:
-            flags.append(f"comp may be below floor (~{hi:,} {cur}/yr; {money})")
+            flags.append(f"comp below floor ({detail})")
     elif job.get("score") and "salary" in " ".join(job.get("reasons", [])):
         pluses.append("salary listed in posting")
     return money

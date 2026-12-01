@@ -15,7 +15,7 @@ import sys
 
 import yaml
 
-from jobhunt import sources, score, render, fit, llm
+from jobhunt import sources, score, render, fit, llm, fx, lang
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -65,7 +65,11 @@ def main():
     cfg = _load("config.yaml")
     profile = _load("profile.yaml")
     date_str = args.date or _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
-    sources.set_rates((cfg.get("salary") or {}).get("rates"))
+    salcfg = cfg.get("salary") or {}
+    base = salcfg.get("currency") or (profile.get("salary") or {}).get("currency") or "EUR"
+    for note in fx.load(base, salcfg.get("rates"), live=salcfg.get("live_rates", True),
+                        cache_dir=os.path.join(ROOT, "digests")):
+        print(f"  {note}", file=sys.stderr)
 
     print(f"Fetching {len(companies)} companies + {len(feeds)} feeds...", file=sys.stderr)
     jobs, errors = sources.fetch_all(companies + feeds, cfg.get("tracks"))
@@ -77,6 +81,7 @@ def main():
     # Candidate gate: "do I pass?" — drop hard blockers (clearance, language, on-site).
     gated, blocked = [], 0
     for j in scored:
+        j["lang"] = lang.detect(f"{j['title']}\n{j['description']}")
         cf = fit.candidate_fit(j, profile, cfg)
         j["candidate_fit"] = cf
         if cf["verdict"] == "blocked":
@@ -109,6 +114,7 @@ def main():
     for i, j in enumerate(top, 1):
         j["idx"] = i
         j["role_fit"] = fit.role_fit(j, profile, cfg)
+        j["cover_lang"] = lang.cover_language(j, profile, cfg)
 
     # A dedicated local section, so nearby roles stay visible even when bigger
     # remote listings outscore them.
@@ -120,6 +126,7 @@ def main():
     for k, j in enumerate(local_feed, start=len(top) + 1):
         j["idx"] = k
         j["role_fit"] = fit.role_fit(j, profile, cfg)
+        j["cover_lang"] = lang.cover_language(j, profile, cfg)
 
     md = render.render_digest(top, stats, score.track_counts(gated), errors, date_str,
                               profile, cfg, local_feed)

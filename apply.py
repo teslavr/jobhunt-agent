@@ -17,8 +17,8 @@ import re
 
 import yaml
 
-from jobhunt import render_docs, llm
-from jobhunt.coverletter import intro, closing
+from jobhunt import render_docs, llm, lang
+from jobhunt.coverletter import intro, closing, differentiators, letter_languages
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -32,7 +32,10 @@ def _load_yaml(name):
 
 
 def _slug(s):
-    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    """Folder name for a company. Must match submit.py's. ASCII as before; a name with
+    no Latin letters at all ("Пример") keeps its own letters instead of collapsing to ""."""
+    ascii_ = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return ascii_ or re.sub(r"\W+", "-", s.lower()).strip("-_") or "company"
 
 
 def _flat_skills(profile):
@@ -123,20 +126,22 @@ def render_resume_md(model):
 def tailor_cover(profile, job, cfg, llm_out=None):
     if llm_out and llm_out.get("cover_letter"):
         return llm_out["cover_letter"]
-    # Weave in the specific strengths the fit engine found for this role.
+    _, tpl_lang = letter_languages(job, profile, cfg)
+    # Weave in the strengths the fit engine found — their labels are English config
+    # text, so only when the letter itself is in English.
     cf = job.get("candidate_fit") or {}
     strengths = cf.get("strengths", [])
-    hook = f" What lines up here: {strengths[0].lower()}." if strengths else ""
-    n = int(((cfg or {}).get("cover") or {}).get("max_differentiators", 3))
-    bullets = "\n".join(f"- {d}" for d in (profile.get("differentiators") or [])[:n])
-    parts = [f"{intro(job, cfg)}{hook}"]
+    hook = (f" What lines up here: {strengths[0].lower()}."
+            if strengths and tpl_lang == "en" else "")
+    bullets = "\n".join(f"- {d}" for d in differentiators(profile, cfg, tpl_lang))
+    parts = [f"{intro(job, cfg, tpl_lang)}{hook}"]
     if bullets:
         parts.append(bullets)
-    parts.append(closing(job, profile, cfg))
+    parts.append(closing(job, profile, cfg, tpl_lang))
     return "\n\n".join(parts)
 
 
-def checklist(profile, job, mode="mechanical"):
+def checklist(profile, job, cfg=None, mode="mechanical", cover_in=None):
     cf = job.get("candidate_fit") or {}
     rf = job.get("role_fit") or {}
     L = []
@@ -149,6 +154,13 @@ def checklist(profile, job, mode="mechanical"):
     if job.get("salary_summary"):
         L.append(f"- **Comp:** {job['salary_summary']}")
     L.append(f"- **Location:** {job['location'] or ('Remote' if job['remote'] else '—')}")
+    want = job.get("cover_lang") or lang.cover_language(job, profile, cfg)
+    if job.get("lang"):
+        L.append(f"- **Posting language:** {lang.name_of(job['lang'])}")
+    if cover_in and cover_in != want:
+        L.append(f"- ⚠️ **Cover letter is in {lang.name_of(cover_in)}**, the posting is in "
+                 f"{lang.name_of(want)}: no {lang.name_of(want)} templates and no LLM. Rewrite "
+                 f"it, or add `cover.languages.{want}` to config.yaml.")
     L.append("")
     L.append(f"**Do you pass?** {cf.get('verdict', '?')} ({cf.get('score', '?')}/100)")
     for s in cf.get("strengths", []):
@@ -188,6 +200,9 @@ def main():
 
     profile = _load_yaml("profile.yaml")
     cfg = _load_yaml("config.yaml")
+    if "lang" not in job:          # a shortlist written before language detection existed
+        job["lang"] = lang.detect(f"{job['title']}\n{job.get('description', '')}")
+    job.setdefault("cover_lang", lang.cover_language(job, profile, cfg))
     out_dir = os.path.join(ROOT, "applications", f"{_slug(job['company'])}_{args.id}")
     os.makedirs(out_dir, exist_ok=True)
 
@@ -200,12 +215,15 @@ def main():
     mode = llm_out["_model"] if llm_out else "mechanical (no LLM key)"
     model = build_resume_model(profile, job, llm_out)
     cover = tailor_cover(profile, job, cfg, llm_out)
+    # An LLM/agent writes in the requested language; the template fallback may not.
+    cover_in = None if (llm_out and llm_out.get("cover_letter")) \
+        else letter_languages(job, profile, cfg)[1]
 
     # Markdown (editable) + DOCX + PDF (submit-ready)
     written = []
     for name, content in {"resume.md": render_resume_md(model),
                           "cover_letter.md": cover,
-                          "checklist.md": checklist(profile, job, mode)}.items():
+                          "checklist.md": checklist(profile, job, cfg, mode, cover_in)}.items():
         path = os.path.join(out_dir, name)
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)

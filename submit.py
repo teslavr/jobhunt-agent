@@ -38,8 +38,10 @@ def _load_yaml(name):
 
 
 def _slug(s):
+    """Must match apply.py's — that's where the package folder name comes from."""
     import re
-    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    ascii_ = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return ascii_ or re.sub(r"\W+", "-", s.lower()).strip("-_") or "company"
 
 
 def load_log():

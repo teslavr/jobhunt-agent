@@ -1,5 +1,7 @@
 """Render the scored jobs into a Markdown digest."""
-from .coverletter import draft
+from .coverletter import draft, letter_languages
+from .lang import name_of
+from . import fx
 
 _VERDICT = {"strong": "✅ strong", "likely": "🟢 likely", "stretch": "🟡 stretch",
             "blocked": "⛔ blocked"}
@@ -57,7 +59,8 @@ def render_digest(top, stats, track_counts, errors, date_str, profile, cfg, loca
 
     for i, job in enumerate(top, 1):
         label = labels.get(job["track"], job["track"])
-        sal_str = job.get("salary_summary") or (f"~{job['salary']}" if job.get("salary") else "")
+        sal_str = job.get("salary_summary") or \
+            fx.fmt_range(job.get("salary_annual_min"), job.get("salary_annual"), cur) or ""
         sal = f" · 💰 {sal_str}" if sal_str else ""
         loc = job["location"] or ("Remote" if job["remote"] else "—")
         tier = job.get("company_tier")
@@ -90,6 +93,13 @@ def render_digest(top, stats, track_counts, errors, date_str, profile, cfg, loca
         lines.append(f"🔗 {job['url']}")
         lines.append(f"📝 Prepare application: `python3 apply.py --date {date_str} --id {i}`")
         lines.append("")
+        want, have = letter_languages(job, profile, cfg)
+        if want != have:
+            lines.append(f"🗣 The posting is in {name_of(want)}; this template draft is in "
+                         f"{name_of(have)}. `apply.py` writes the letter in {name_of(want)} "
+                         f"(with an LLM key or a coding agent) — or add `cover.languages."
+                         f"{want}` templates to config.yaml to get drafts here too.")
+            lines.append("")
         lines.append("<details><summary>Cover-note draft (edit before sending)</summary>\n")
         lines.append(draft(job, profile, cfg))
         lines.append("\n</details>")

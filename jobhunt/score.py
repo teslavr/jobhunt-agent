@@ -5,10 +5,17 @@ All targeting lives in `config.yaml`: `tracks:` (which titles you want), `signal
 """
 import re
 
+from . import fx
+
 _SALARY_RE = re.compile(
-    r"(?:[$€£]\s?)(\d{2,3}(?:[.,]\d{3})+|\d{2,3})\s?[kK]?"
-    r"|(\d{2,3})\s?[kK]\b"
+    r"([$€£])\s?(\d{1,3}(?:[.,]\d{3})+|\d{2,3})(?![.,]?\d)\s?([kK]\b)?"
+    r"|(?<![\d(])(\d{2,3})\s?[kK]\b"
 )
+_SYMBOL = {"$": "usd", "€": "eur", "£": "gbp"}
+# What follows an amount: a period ("/hr", "per month") or a scale that means it isn't
+# pay at all ("$253.6 billion under management", "$40M raised").
+_PERIOD_RE = re.compile(r"\s*(?:/|per\s|an\s|a\s)\s*(hour|hr|h|month|mo|year|yr|annum)\b")
+_SCALE_RE = re.compile(r"\s*(?:million|billion|bn|mn|m|b)\b")
 
 
 def _text(job):
@@ -98,17 +105,28 @@ def location_verdict(job, cfg):
 
 
 def parse_salary_max(text):
-    """Very rough: return the largest plausible annual salary found, else None."""
+    """Rough: the largest plausible annual salary in the text, converted to your
+    currency, else None. "$150k" is converted from USD; a bare "150k" with no symbol is
+    taken as your currency; "$40/hr" and "€5,000 per month" are annualized. A US
+    "401k" pension, "$2.5 billion" and amounts with an unknown rate are skipped."""
     best = None
     for m in _SALARY_RE.finditer(text):
-        raw = m.group(1) or m.group(2)
-        if not raw:
+        sym, raw, k, bare = m.group(1), m.group(2), m.group(3), m.group(4)
+        tail = text[m.end():m.end() + 16].lower()
+        if bare == "401" or _SCALE_RE.match(tail):
             continue
-        num = int(raw.replace(",", "").replace(".", ""))
-        if m.group(2) or (m.group(1) and len(m.group(1)) <= 3):  # "150k" style
+        num = int((raw or bare).replace(",", "").replace(".", ""))
+        period = _PERIOD_RE.match(tail)
+        unit = period.group(1) if period else "year"
+        if bare or k or (len(raw) <= 3 and not period):   # "150k" / "$150–180k" style
             num *= 1000
-        if 30000 <= num <= 1000000:
-            best = max(best or 0, num)
+        annual = num * {"hour": 1920, "hr": 1920, "h": 1920,
+                        "month": 12, "mo": 12}.get(unit, 1)
+        if not 30000 <= annual <= 1000000:
+            continue
+        val = fx.convert(annual, _SYMBOL[sym]) if sym else annual
+        if val:
+            best = max(best or 0, int(val))
     return best
 
 
@@ -137,6 +155,8 @@ def score_job(job, cfg):
             reasons.append((pts, "remote role at a US-HQ company"))
 
     for sig in cfg.get("signals") or []:
+        if sig.get("tracks") and track not in sig["tracks"]:
+            continue        # this signal is scoped to other tracks
         words = [str(k).lower() for k in (sig.get("keywords") or [])]
         haystack = job["title"].lower() if sig.get("scope") == "title" else text
         if words and any(k in haystack for k in words):
@@ -149,14 +169,18 @@ def score_job(job, cfg):
     salcfg = cfg.get("salary") or {}
     cur = salcfg.get("currency") or ""
     sal = job.get("salary_annual")
+    lo = job.get("salary_annual_min")
     if sal is None:
         sal = parse_salary_max((job.get("salary_summary") or "") + " " + text)
+        lo = None
+        job["salary_annual"] = sal          # one number for scoring, fit and the digest
     job["_sal"] = sal
     target = salcfg.get("target")
     if sal and target and sal >= target:
         pts = int(w.get("salary_ok", 15))
         score += pts
-        reasons.append((pts, f"salary ≥ target (~{sal:,} {cur}/yr)"))
+        what = "salary ≥ target" if not lo or lo >= target else "top of the range ≥ target"
+        reasons.append((pts, f"{what} ({fx.fmt_range(lo, sal, cur)})"))
     job["salary"] = f"{sal:,}" if sal else None
 
     reasons.sort(key=lambda r: -r[0])
@@ -215,9 +239,9 @@ def track_counts(scored):
 
 
 def select_top(scored, cfg):
-    """Diversify: at most max_per_company per company, and guarantee up to `min_local`
-    local roles so nearby leads aren't buried under higher-scored ones elsewhere.
-    The final list is shown score-sorted."""
+    """Diversify: at most max_per_company per company, up to `min_local` local roles so
+    nearby leads aren't buried under higher-scored ones elsewhere, and up to
+    `min_per_track` roles per track. The final list is shown score-sorted."""
     top_n = cfg.get("top_n", 12)
     cap = cfg.get("max_per_company", 3)
     min_local = cfg.get("min_local", 0)
@@ -238,7 +262,17 @@ def select_top(scored, cfg):
         if len(picked) >= top_n:
             break
         add(job)
-    # 2) fill the rest by score
+    # 2) reserve slots per track, so one kind of role can't crowd out another
+    min_track = cfg.get("min_per_track", 0)
+    if min_track:
+        for track in (cfg.get("tracks") or {}):
+            for job in [j for j in scored if j.get("track") == track]:
+                if sum(1 for p in picked if p.get("track") == track) >= min_track:
+                    break
+                if len(picked) >= top_n:
+                    break
+                add(job)
+    # 3) fill the rest by score
     for job in scored:
         if len(picked) >= top_n:
             break

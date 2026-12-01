@@ -20,11 +20,15 @@ llm:
 top_n: 12                 # jobs in the digest
 max_per_company: 3        # cap per company, so the top list shows breadth
 min_local: 3              # reserve this many local/regional roles in the shortlist
+min_per_track: 0          # reserve this many slots per track (e.g. 3), so one kind of
+                          # role can't crowd the others out of the shortlist
 min_score: 20             # drop anything scoring below this
 
 # --- Tracks ------------------------------------------------------------------
 # A "track" is one kind of role you're hunting. Most people have 1-3. Each posting
-# is matched to a track by title substring; unmatched titles are dropped.
+# is matched to ONE track by title substring (first match wins, in this order);
+# unmatched titles are dropped. Signals, strengths and soft gaps below can be limited
+# to some tracks with `tracks: [key, ...]`, so different roles don't share criteria.
 tracks:
   solutions:
     label: "🎯 Solutions / Presales"
@@ -63,16 +67,19 @@ title_exclude:
   - " bdr"
   - recruiter
 
-# --- Money (annual, in the currency set in profile.yaml) ----------------------
+# --- Money (annual, in your currency) -----------------------------------------
 salary:
-  floor: 70000            # if a salary IS stated and falls below this -> discard
+  currency: EUR           # same as in profile.yaml
+  floor: 70000            # if a salary IS stated and even its top is below this -> discard
   target: 85000           # the "good" bar -> earns the salary_ok score
-  # Rates from other currencies are normalized to yours by `rates` below.
-  rates:                  # 1 unit of X = this many units of your currency
-    EUR: 1.0
-    USD: 0.92
-    GBP: 1.17
-    PLN: 0.23
+  # Salaries in other currencies are converted at today's rates (open.er-api.com,
+  # cached for a day; only your currency code is sent). `rates` is the fallback for
+  # when that fetch fails or lacks a currency. To pin your own rates instead, set
+  # `live_rates: false` — they are then used as-is.
+  live_rates: true
+  rates: {}               # 1 unit of X = this many units of your currency, e.g.
+  #  USD: 0.92
+  #  PLN: 0.23
 
 # --- Location ----------------------------------------------------------------
 remote_signals: [remote, anywhere, distributed, work from home, wfh, hybrid]
@@ -135,6 +142,7 @@ signals:
     label: "discovery / POC / hand-off shape"
     keywords: [hand off, handoff, hand-off, proof of concept, "poc", discovery,
                no delivery, not responsible for delivery, solution design]
+  # A signal can be limited to some tracks: add `tracks: [solutions]`.
   - key: eng_required
     weight: -20
     label: "hard engineering / production-coding requirement"
@@ -170,6 +178,7 @@ fit:
   strengths:              # what lines up — shown in the digest and the cover letter
     - label: "title is squarely your lane"
       scope: title
+      tracks: [solutions]   # only for postings matched to this track
       keywords: [solutions consultant, presales, pre-sales, sales engineer,
                  solutions engineer, forward deployed, value engineer,
                  solutions architect]
@@ -252,7 +261,15 @@ screen:
 # --- Cover-note drafts -------------------------------------------------------
 # First drafts only. A human edits and sends — the agent never submits anything.
 # {title} and {company} are substituted; differentiators come from profile.yaml.
+#
+# Language: by default the letter is written in the posting's language whenever you
+# work in it (`languages:` in profile.yaml, professional or better), otherwise in
+# `default_language` — the language the templates below are written in.
+# `apply.py` with an LLM writes any language on its own. The templated drafts in the
+# digest need templates per language: add them under `languages:` (example below).
 cover:
+  language: match_posting     # or a fixed code, e.g. en, to always write in one language
+  default_language: en        # the language of intros/closing/differentiators here
   intros:
     default: >
       I'm reaching out about the {title} role at {company}.
@@ -263,6 +280,18 @@ cover:
   closing: >
     If {company} is working on this, I'd be glad to talk.
   max_differentiators: 3
+  languages: {}
+  # e.g. drafts for postings written in Russian:
+  # languages:
+  #   ru:
+  #     intros:
+  #       default: >
+  #         Здравствуйте! Пишу по поводу вакансии {title} в {company}.
+  #     closing: >
+  #       Если вам это интересно, с удовольствием обсужу.
+  #     signature: "— {first_name}"
+  #     differentiators:          # your differentiators, in that language
+  #       - "..."
 
 # --- Sending applications (optional — see submit.py) --------------------------
 # submit.py fills an application form from your profile and, with --send, submits it.

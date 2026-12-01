@@ -20,7 +20,7 @@ import sys
 
 import yaml
 
-from jobhunt import llm
+from jobhunt import llm, lang
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -349,6 +349,13 @@ def main():
     # ------------------------------------------------------------- config bits
     cfg["salary"] = {**(cfg.get("salary") or {}), "floor": floor, "target": target,
                      "currency": currency}
+    other = sorted(lang.spoken(profile) - {"en"})
+    if other:
+        names = ", ".join(lang.name_of(c) for c in other)
+        todo.append(f"config.yaml → the cover-note templates are in English. Postings in "
+                    f"{names} get their letter in that language from apply.py when an LLM "
+                    f"key is set; for templated drafts in the digest too, add "
+                    f"`cover.languages.<code>` (example in config.example.yaml).")
     section("7. Location scope")
     print("  Which places can you legally work from? These are matched as substrings")
     print("  against a posting's location, so 'europe, emea, remote europe' is right.")

@@ -44,6 +44,15 @@ follow-ups. Do this:
    `*.example.yaml` files as the schema (and `sources.yaml` for the source catalogue). Read those first — they document every
    key, and the comments explain the intent behind each one.
 4. The parts that need real thought, not defaults:
+   - `salary` — set `currency` to theirs. Don't write exchange rates from memory: the
+     agent fetches today's rates itself (`salary.live_rates`), and a remembered rate
+     can be years stale. Only fill `salary.rates` if they ask to pin rates.
+   - `cover.languages` — if they work in more than one language (say Russian and
+     English), write the intro, closing and differentiators for each one, in their
+     voice, so digest drafts come out in the posting's language.
+   - more than one kind of role? One track each, and set `min_per_track` so every
+     track keeps a few slots in the shortlist. Rules in `signals` and `fit` that only
+     make sense for one role get `tracks: [that_track]`.
    - `tracks` — the title substrings that actually appear in real postings for the
      roles they want. Include the variants ("sales engineer", "solutions engineer",
      "pre-sales"). Too narrow and the digest is empty; too broad and it's noise.
@@ -67,6 +76,13 @@ the shipped list is a generic starter.
 cover_letter}` written by you in-session, and uses it instead of calling an API. That
 lets the user get a real rewrite without exporting an API key. Read the job from
 `digests/jobs_<date>.json`, write the JSON, then run apply.py with it.
+
+Write `cover_letter` in the language named by the job's `cover_lang` field (a code:
+`ru`, `en`, `pl`...) — that is the posting's language when the user works in it. Keep
+`summary` and `experience` in the profile's language.
+
+Salary lines in the digest are already converted at today's rates; when you quote a
+salary to the user, give the range as the posting states it, not only the top.
 
 Keep the tone understated. No hype adjectives, no invented metrics, no exclamation
 marks. Plain sentences about real work read better than enthusiasm.
